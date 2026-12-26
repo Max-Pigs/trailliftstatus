@@ -15,14 +15,24 @@
       --ink: var(--color-text-primary); --ink-2: var(--color-text-secondary); --ink-3: var(--color-base-neutral-600);
       --grid: var(--color-surface-subtle); --grid-strong: var(--color-border-default); --surface: var(--color-surface-card);
     }
-    /* Rows can't grow past the panel, so fitToScreen sees text that doesn't fit its tile. */
-    html:not(.embed) #station { grid-auto-rows: minmax(0, 1fr); }
-    html:not(.embed) #station.with-charts { grid-template-rows: repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr); }
+    /* Three main tiles, then two smaller ones. Rows can't grow past the panel, so
+       fitToScreen sees text that doesn't fit its tile. */
+    html:not(.embed) #station { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) minmax(0, 0.62fr); }
+    html:not(.embed) #station.with-charts { grid-template-rows: minmax(0, 1fr) minmax(0, 0.62fr) minmax(0, 1.1fr); }
+    html.embed #station { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .reading { grid-column: span 2; }
+    .reading.minor { grid-column: span 3; }
+    .message { grid-column: 1 / -1; }
     @media (orientation: portrait) {
-      html:not(.embed) #station.with-charts { grid-template-rows: repeat(3, minmax(0, 1fr)) minmax(0, 2.3fr); }
+      html:not(.embed) #station { grid-template-rows: repeat(2, minmax(0, 1fr)) minmax(0, 0.55fr); }
+      html:not(.embed) #station.with-charts { grid-template-rows: repeat(2, minmax(0, 1fr)) minmax(0, 0.55fr) minmax(0, 2.6fr); }
+      html:not(.embed) .reading { grid-column: span 3; }
+      html:not(.embed) .reading[data-tile="temp"] { grid-column: 1 / -1; }
     }
-    html.embed #station { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    @media (max-width: 600px) { html.embed #station { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) {
+      html.embed .reading { grid-column: span 3; }
+      html.embed .reading[data-tile="temp"] { grid-column: 1 / -1; }
+    }
 
     .reading {
       display: flex;
@@ -42,14 +52,32 @@
     .reading p { margin: 0; }
     .reading .sub { color: var(--color-text-secondary); }
 
+    .reading.minor .big { font-size: 1.5em; }
+
     .reading.freezing { background: var(--color-surface-night); }
     .reading.freezing :is(h3, .big, .sub) { color: var(--color-text-on-inverse); }
 
-    /* Last 24 hours: small charts in one block under the tiles. */
+    /* Embeds: a tile opens its chart, which sits directly under that tile's row. */
+    .reading[role="button"] { position: relative; cursor: pointer; }
+    .reading[role="button"]::after {
+      content: ""; position: absolute; top: 1em; right: 1em; width: 0.45em; height: 0.45em;
+      border: solid var(--ink-3); border-width: 0 2px 2px 0; transform: rotate(45deg);
+    }
+    .reading.freezing[role="button"]::after { border-color: var(--color-text-on-inverse); }
+    .reading[aria-expanded="true"]::after { top: 1.25em; transform: rotate(-135deg); }
+    .reading[role="button"]:hover, .reading[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--color-surface-highlight); }
+    .reading[role="button"]:focus-visible { outline: 3px solid var(--color-border-brand); outline-offset: -3px; }
+
+    /* Last 24 hours. Signage can't be clicked, so it shows its charts all the time. */
     .charts { grid-column: 1 / -1; display: grid; gap: 0.6rem 1rem; min-width: 0; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     @media (orientation: portrait) { html:not(.embed) .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } }
-    html.embed .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0.8rem; border-radius: 0.5rem; background: var(--surface); }
-    @media (max-width: 600px) { html.embed .charts { grid-template-columns: minmax(0, 1fr); } }
+    html.embed .charts { grid-template-columns: minmax(0, 1fr); padding: 0.8rem; border: 1px solid var(--grid-strong); border-radius: 0.5rem; background: var(--surface); }
+    .ranges { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .ranges button {
+      padding: 0.4em 0.9em; border: 1px solid var(--grid-strong); border-radius: 999px;
+      background: var(--surface); color: var(--color-text-brand); font: 600 0.85rem var(--font-family-body); cursor: pointer;
+    }
+    .ranges button[aria-pressed="true"] { background: var(--color-action-primary); border-color: var(--color-action-primary); color: var(--color-text-on-inverse); }
     .chart { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .chart-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.8em; font-size: 0.8rem; }
     .chart-head h2 { margin: 0; font-size: 1em; color: var(--color-text-brand); }
@@ -57,7 +85,7 @@
     .legend-key { display: inline-flex; align-items: center; gap: 0.35em; color: var(--ink-2); }
     .legend-key i { width: 1.2em; height: 0.2em; border-radius: 1px; }
     .plot { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-    html.embed .plot { flex: none; height: 150px; }
+    html.embed .plot { flex: none; height: 180px; }
     .plot svg { position: absolute; inset: 0; display: block; }
     .tip {
       position: absolute; z-index: 2; pointer-events: none; display: none;
@@ -65,7 +93,7 @@
       border: 1px solid var(--grid-strong); font-size: 13px; line-height: 1.45; white-space: nowrap;
     }
     .tip .sw { display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.4em; border-radius: 2px; }
-    details.table-view { grid-column: 1 / -1; font-size: 13px; overflow-x: auto; }
+    details.table-view { font-size: 13px; max-height: 260px; overflow: auto; }
     html:not(.embed) details.table-view { display: none; }
     .table-view table { border-collapse: collapse; margin-top: 0.5em; }
     .table-view th, .table-view td { padding: 2px 8px; border-bottom: 1px solid var(--grid-strong); text-align: right; white-space: nowrap; }
@@ -141,27 +169,19 @@
 
       if (has(s.temperatureF)) {
         const range = has(h?.highF) ? `24h high ${deg(h.highF)} · low ${deg(h.lowF)}` : "";
+        const wet = wetBulbF(s.temperatureF, s.humidity);
         const feels = has(s.feelsLikeF) && Math.round(s.feelsLikeF) !== Math.round(s.temperatureF)
           ? `Feels like ${deg(s.feelsLikeF)}` : "";
-        tiles.push(`<div class="reading${s.temperatureF <= 32 ? " freezing" : ""}">
+        tiles.push(`<div data-tile="temp" class="reading${s.temperatureF <= 32 ? " freezing" : ""}">
           <h3>Temperature</h3>
           <div class="big">${deg(s.temperatureF)}</div>
-          ${[feels, range].filter(Boolean).map((t) => `<p class="sub">${t}</p>`).join("")}
-        </div>`);
-      }
-
-      const wet = wetBulbF(s.temperatureF, s.humidity);
-      if (has(wet)) {
-        tiles.push(`<div class="reading${wet <= 32 ? " freezing" : ""}">
-          <h3>Wet bulb</h3>
-          <div class="big">${round(wet, 1)}°</div>
-          <p class="sub">${wet <= 32 ? "At or below freezing" : "Above freezing"}</p>
+          ${[feels, has(wet) ? `Wet bulb ${round(wet, 1)}°` : "", range].filter(Boolean).map((t) => `<p class="sub">${t}</p>`).join("")}
         </div>`);
       }
 
       if (has(s.windMph)) {
         const dir = has(s.windDir) && s.windMph > 0 ? ` ${windArrow(s.windDir)} ${compass(s.windDir)}` : "";
-        tiles.push(`<div class="reading">
+        tiles.push(`<div data-tile="wind" class="reading">
           <h3>Wind</h3>
           <div class="big">${round(s.windMph)} <small>mph${dir}</small></div>
           ${has(s.gustMph) ? `<p>Gusts ${round(s.gustMph)} mph</p>` : ""}
@@ -169,8 +189,18 @@
         </div>`);
       }
 
+      if (has(s.rainTodayIn)) {
+        const rate = s.rainRateInHr ?? s.rainHourIn; // rainHourIn: older copies of the worker
+        tiles.push(`<div data-tile="rain" class="reading">
+          <h3>Precipitation</h3>
+          <div class="big">${inches(s.rainTodayIn)} <small>today</small></div>
+          ${has(rate) ? `<p>Rate ${round(rate, 2)} in/hr</p>` : ""}
+          ${has(s.rainEventIn) ? `<p class="sub">This storm ${inches(s.rainEventIn)}</p>` : ""}
+        </div>`);
+      }
+
       if (has(s.humidity)) {
-        tiles.push(`<div class="reading">
+        tiles.push(`<div data-tile="humidity" class="reading minor">
           <h3>Humidity</h3>
           <div class="big">${round(s.humidity)}<small>%</small></div>
           ${has(s.dewPointF) ? `<p class="sub">Dew point ${deg(s.dewPointF)}</p>` : ""}
@@ -179,19 +209,10 @@
 
       if (has(s.pressureInHg)) {
         const trend = pressureTrend(h?.pressureChange3h);
-        tiles.push(`<div class="reading">
+        tiles.push(`<div data-tile="pressure" class="reading minor">
           <h3>Pressure</h3>
           <div class="big">${round(s.pressureInHg, 2)} <small>inHg</small></div>
           ${trend ? `<p class="sub">${trend}</p>` : ""}
-        </div>`);
-      }
-
-      if (has(s.rainTodayIn)) {
-        tiles.push(`<div class="reading">
-          <h3>Precipitation</h3>
-          <div class="big">${inches(s.rainTodayIn)} <small>today</small></div>
-          ${has(s.rainHourIn) ? `<p>Last hour ${inches(s.rainHourIn)}</p>` : ""}
-          ${has(s.rainEventIn) ? `<p class="sub">This storm ${inches(s.rainEventIn)}</p>` : ""}
         </div>`);
       }
 
@@ -231,35 +252,85 @@
       }).filter((b) => b.to > b.from);
     }
 
-    function buildCharts(series) {
+    const hasValues = (c) => (c.bins?.map((b) => b.value) ?? c.series.flatMap((x) => x.values)).some(has);
+
+    // A view is { name, n, maxGap, marks, label, rows, charts }: n slots across, marks for the
+    // time axis, label(i) for the tooltip and table, rows for the table.
+    function buildDayView(series) {
       if (!series?.time?.length) return null;
       const t0 = (Math.floor(Date.now() / SLOT_MS) + 1 - SLOTS) * SLOT_MS;
       const slots = (values, combine) => toSlots(series.time, values, t0, combine);
       const wet = series.temperatureF.map((t, k) => wetBulbF(t, series.humidity[k]));
       const charts = [
-        { title: "Temperature", unit: "°F", fmt: (v) => `${round(v, 1)}°`, ref: { value: 32, label: "Freezing" },
+        { key: "temp", title: "Temperature", unit: "°F", fmt: (v) => `${round(v, 1)}°`, ref: { value: 32, label: "Freezing" },
           series: [
             { name: "Temperature", short: "Temp", values: slots(series.temperatureF), color: "var(--series-1)" },
             { name: "Wet bulb", values: slots(wet), color: "var(--series-2)" },
           ] },
-        { title: "Wind", unit: "mph", fmt: (v) => `${round(v)} mph`, min: 0, minSpan: 5, peak: 1,
+        { key: "wind", title: "Wind", unit: "mph", fmt: (v) => `${round(v)} mph`, min: 0, minSpan: 5, peak: 1,
           series: [
             { name: "Wind", values: slots(series.windMph), color: "var(--series-1)" },
             { name: "Gusts", values: slots(series.gustMph, (a) => Math.max(...a)), color: "var(--series-2)" },
           ] },
-        { title: "Pressure", unit: "inHg", fmt: (v) => `${round(v, 2)} inHg`, digits: 2, minSpan: 0.1,
+        { key: "humidity", title: "Humidity", unit: "%", fmt: (v) => `${round(v)}%`, ticks: [0, 50, 100],
+          series: [{ name: "Humidity", values: slots(series.humidity), color: "var(--series-1)" }] },
+        { key: "pressure", title: "Pressure", unit: "inHg", fmt: (v) => `${round(v, 2)} inHg`, digits: 2, minSpan: 0.1,
           series: [{ name: "Pressure", values: slots(series.pressureInHg), color: "var(--series-1)" }] },
-        { title: "Precipitation per hour", unit: "in", fmt: inches, digits: 2, min: 0, minSpan: 0.04,
+        { key: "rain", title: "Precipitation per hour", unit: "in", fmt: inches, digits: 2, min: 0, minSpan: 0.04,
           bins: toHourlyRain(series.time, series.rainTodayIn, t0) },
-      ].filter((c) => (c.bins ?? c.series.flatMap((x) => x.values).filter(has)).length);
-      return charts.length ? { t0, charts } : null;
+      ].filter(hasValues);
+      const marks = [];
+      const rows = [];
+      for (let i = 0; i < SLOTS; i++) {
+        const t = t0 + i * SLOT_MS;
+        if (t % 3600e3) continue;
+        rows.push(i);
+        const h = Number(clock(t, { hour: "numeric", hourCycle: "h23" }));
+        if (h % 6 === 0) marks.push({ i, strong: h === 0, text: h === 0 ? clock(t, { weekday: "short" }) : h === 12 ? "Noon" : h === 6 ? "6a" : "6p" });
+      }
+      const label = (i) => clock(t0 + i * SLOT_MS, { weekday: "short", hour: "numeric", minute: "2-digit" });
+      return { name: "24 hours", n: SLOTS, maxGap: MAX_GAP, marks, rows, label, charts };
+    }
+
+    // ===== Longer ranges: one slot per day, ending yesterday =====
+
+    function buildDailyView(daily, n, name) {
+      if (!daily?.date?.length) return null;
+      const dayMs = 864e5;
+      const last = Date.parse(`${new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now())}T00:00:00Z`) - dayMs;
+      const first = last - (n - 1) * dayMs;
+      const slots = (values) => {
+        const out = Array(n).fill(null);
+        daily.date.forEach((d, k) => { const i = Math.round((Date.parse(`${d}T00:00:00Z`) - first) / dayMs); if (i >= 0 && i < n) out[i] = values[k]; });
+        return out;
+      };
+      const navy = "var(--series-1)", red = "var(--series-2)";
+      const charts = [
+        { key: "temp", title: "Temperature", unit: "°F", fmt: (v) => `${round(v)}°`, ref: { value: 32, label: "Freezing" },
+          series: [{ name: "High", values: slots(daily.highF), color: red }, { name: "Low", values: slots(daily.lowF), color: navy }] },
+        { key: "wind", title: "Wind", unit: "mph", fmt: (v) => `${round(v)} mph`, min: 0, minSpan: 5, peak: 1,
+          series: [{ name: "Average", values: slots(daily.windMph), color: navy }, { name: "Top gust", values: slots(daily.gustMph), color: red }] },
+        { key: "humidity", title: "Average humidity", unit: "%", fmt: (v) => `${round(v)}%`, ticks: [0, 50, 100],
+          series: [{ name: "Average humidity", values: slots(daily.humidity), color: navy }] },
+        { key: "pressure", title: "Average pressure", unit: "inHg", fmt: (v) => `${round(v, 2)} inHg`, digits: 2, minSpan: 0.1,
+          series: [{ name: "Average pressure", values: slots(daily.pressureInHg), color: navy }] },
+        { key: "rain", title: "Precipitation per day", unit: "in", fmt: inches, digits: 2, min: 0, minSpan: 0.04,
+          bins: slots(daily.rainIn).map((value, i) => ({ from: i, to: i + 1, value })).filter((b) => has(b.value)) },
+      ].filter(hasValues);
+      const utc = (i, opts) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(first + i * dayMs);
+      const marks = [];
+      for (let i = 0; i < n; i++) {
+        if (n > 31 ? utc(i, { day: "numeric" }) === "1" : (n - 1 - i) % 7 === 0) {
+          marks.push({ i, strong: n > 31 && utc(i, { month: "numeric" }) === "1", text: utc(i, n > 31 ? { month: "short" } : { month: "short", day: "numeric" }) });
+        }
+      }
+      return { name, n, maxGap: 1, marks, rows: Array.from({ length: n }, (_, i) => i),
+        label: (i) => utc(i, { month: "short", day: "numeric", year: "numeric" }), charts };
     }
 
     // ===== Drawing =====
 
     const clock = (t, opts) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...opts }).format(t);
-    const hourOf = (t) => Number(clock(t, { hour: "numeric", hourCycle: "h23" }));
-    const timeLabel = (t) => clock(t, { weekday: "short", hour: "numeric", minute: "2-digit" });
 
     function niceStep(span, count) {
       const raw = span / count, mag = 10 ** Math.floor(Math.log10(raw)), n = raw / mag;
@@ -267,6 +338,7 @@
     }
 
     function scaleFor(chart, ticks) {
+      if (chart.ticks) return chart.ticks;
       const vals = (chart.bins ? chart.bins.map((b) => b.value) : chart.series.flatMap((s) => s.values)).filter(has);
       if (chart.ref) vals.push(chart.ref.value);
       let lo = Math.min(...vals, chart.min ?? Infinity), hi = Math.max(...vals);
@@ -277,7 +349,7 @@
       return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
     }
 
-    function drawChart(plot, chart, t0) {
+    function drawChart(plot, chart, view) {
       const W = plot.clientWidth, H = plot.clientHeight;
       if (!W || !H) return;
       const fs = Math.max(11, parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.6);
@@ -288,20 +360,20 @@
       const lo = ticks[0], hi = ticks.at(-1);
       const tickLabel = (v) => round(v, chart.digits ?? 0);
       m.l = Math.max(...ticks.map((v) => tickLabel(v).length)) * fs * 0.6 + fs * 0.7;
-      const slot = (W - m.l - m.r) / SLOTS;
+      const slot = (W - m.l - m.r) / view.n;
       const x = (i) => m.l + (i + 0.5) * slot;
       const y = (v) => m.t + ph - ((v - lo) / (hi - lo)) * ph;
       const right = W - m.r;
       const parts = [];
 
-      for (let i = 0; i < SLOTS; i++) {
-        const t = t0 + i * SLOT_MS, h = hourOf(t);
-        if (t % 3600e3 || h % 6) continue;
-        const gx = m.l + i * slot;
-        const label = h === 0 ? clock(t, { weekday: "short" }) : h === 12 ? "Noon" : h === 6 ? "6a" : "6p";
-        parts.push(`<line x1="${gx}" x2="${gx}" y1="${m.t}" y2="${m.t + ph}" stroke="${h === 0 ? "var(--grid-strong)" : "var(--grid)"}"/>`);
-        // Skip a label that would run off either end.
-        if (gx > fs && gx < W - fs * 1.3) parts.push(`<text x="${gx}" y="${H - fs * 0.35}" font-size="${fs}" fill="var(--ink-3)" text-anchor="middle">${label}</text>`);
+      let labelEnd = -Infinity;
+      for (const mark of view.marks) {
+        const gx = m.l + mark.i * slot, half = mark.text.length * fs * 0.3;
+        parts.push(`<line x1="${gx}" x2="${gx}" y1="${m.t}" y2="${m.t + ph}" stroke="${mark.strong ? "var(--grid-strong)" : "var(--grid)"}"/>`);
+        // Skip a label that would run off either end or into the one before it.
+        if (gx - half < Math.max(0, labelEnd + fs * 0.4) || gx + half > W) continue;
+        parts.push(`<text x="${gx}" y="${H - fs * 0.35}" font-size="${fs}" fill="var(--ink-3)" text-anchor="middle">${mark.text}</text>`);
+        labelEnd = gx + half;
       }
       for (const v of ticks) {
         parts.push(`<line x1="${m.l}" x2="${right}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>
@@ -314,19 +386,20 @@
 
       if (chart.bins) {
         for (const b of chart.bins) {
-          const x0 = m.l + b.from * slot + 1, x1 = m.l + b.to * slot - 1, top = y(b.value), base = y(lo);
+          const gap = Math.min(1, (b.to - b.from) * slot * 0.15);
+          const x0 = m.l + b.from * slot + gap, x1 = m.l + b.to * slot - gap, top = y(b.value), base = y(lo);
           const r = Math.min(4, (x1 - x0) / 2, base - top);
-          if (r > 0.25) parts.push(`<path d="M${x0},${base} V${top + r} Q${x0},${top} ${x0 + r},${top} H${x1 - r} Q${x1},${top} ${x1},${top + r} V${base} Z" fill="var(--series-1)"/>`);
+          if (base - top > 0.25) parts.push(`<path d="M${x0},${base} V${top + r} Q${x0},${top} ${x0 + r},${top} H${x1 - r} Q${x1},${top} ${x1},${top + r} V${base} Z" fill="var(--series-1)"/>`);
         }
         if (!chart.bins.some((b) => b.value >= 0.005)) {
-          parts.push(`<text x="${(m.l + right) / 2}" y="${m.t + ph / 2}" font-size="${fs}" fill="var(--ink-2)" text-anchor="middle">None in the last 24 hours</text>`);
+          parts.push(`<text x="${(m.l + right) / 2}" y="${m.t + ph / 2}" font-size="${fs}" fill="var(--ink-2)" text-anchor="middle">None in the last ${view.name}</text>`);
         }
       } else {
         for (const s of chart.series) {
           let d = "", last = -Infinity;
           s.values.forEach((v, i) => {
             if (!has(v)) return;
-            d += `${i - last <= MAX_GAP ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+            d += `${i - last <= view.maxGap ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
             last = i;
           });
           parts.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${Math.max(2, fs / 7)}" stroke-linejoin="round" stroke-linecap="round"/>`);
@@ -348,7 +421,7 @@
       }
 
       parts.push(`<line class="crosshair" y1="${m.t}" y2="${m.t + ph}" stroke="var(--ink-2)" visibility="hidden"/>`);
-      plot.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${chart.title}, last 24 hours">${parts.join("")}</svg>`;
+      plot.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${chart.title}, last ${view.name}">${parts.join("")}</svg>`;
       plot.dataset.left = m.l;
       plot.dataset.slot = slot;
     }
@@ -372,16 +445,16 @@
     function showHover(panel, e) {
       const plot = e.target.closest?.(".plot");
       const tip = panel.querySelector(".tip");
-      if (!plot?.dataset.slot || !charted || !tip) return hideHover(panel);
+      if (!plot?.dataset.slot || !view || !tip) return hideHover(panel);
       const i = Math.floor((e.clientX - plot.getBoundingClientRect().left - plot.dataset.left) / plot.dataset.slot);
-      if (!(i >= 0 && i < SLOTS)) return hideHover(panel);
+      if (!(i >= 0 && i < view.n)) return hideHover(panel);
       panel.querySelectorAll(".plot").forEach((p) => {
         const c = p.querySelector(".crosshair");
         if (!c) return;
         const cx = Number(p.dataset.left) + (i + 0.5) * p.dataset.slot;
         c.setAttribute("x1", cx); c.setAttribute("x2", cx); c.setAttribute("visibility", "visible");
       });
-      tip.innerHTML = `<b>${timeLabel(charted.t0 + i * SLOT_MS)}</b>` + charted.charts.flatMap((c) => valuesAt(c, i)).map((r) =>
+      tip.innerHTML = `<b>${view.label(i)}</b>` + shown.flatMap((c) => valuesAt(c, i)).map((r) =>
         `<div>${r.color ? `<span class="sw" style="background:${r.color}"></span>` : ""}${r.name}: <b>${r.text}</b></div>`).join("");
       tip.style.display = "block";
       const box = panel.getBoundingClientRect();
@@ -391,53 +464,115 @@
       tip.style.top = `${Math.max(0, Math.min(top + 16, box.height - tip.offsetHeight))}px`;
     }
 
-    // Accessible table, one row per hour (hidden on signage).
-    function renderTable({ t0, charts }) {
-      const names = charts.flatMap((c) => valuesAt(c, 0).map((r) => r.name));
-      const rows = [];
-      for (let i = 0; i < SLOTS; i++) {
-        if ((t0 + i * SLOT_MS) % 3600e3) continue;
-        rows.push(`<tr><th>${timeLabel(t0 + i * SLOT_MS)}</th>${charts.flatMap((c) => valuesAt(c, i)).map((r) => `<td>${r.text}</td>`).join("")}</tr>`);
-      }
+    // Accessible table (hidden on signage).
+    function renderTable() {
+      const cells = (i) => shown.flatMap((c) => valuesAt(c, i));
       return `<details class="table-view"><summary>Table view</summary><table>
-        <tr><th>Time</th>${names.map((n) => `<th>${n}</th>`).join("")}</tr>${rows.join("")}</table></details>`;
+        <tr><th>Time</th>${cells(0).map((r) => `<th>${r.name}</th>`).join("")}</tr>
+        ${view.rows.map((i) => `<tr><th>${view.label(i)}</th>${cells(i).map((r) => `<td>${r.text}</td>`).join("")}</tr>`).join("")}
+      </table></details>`;
     }
 
-    function renderCharts({ charts }) {
-      return `<div class="charts">${charts.map((c) => `<div class="chart">
-        <div class="chart-head"><h2>${c.title} <span class="unit">${c.unit}, 24h</span></h2>
+    const renderCharts = () => shown.map((c) => `<div class="chart">
+        <div class="chart-head"><h2>${c.title} <span class="unit">${c.unit}${EMBED ? "" : ", 24h"}</span></h2>
           ${c.series?.length > 1 ? c.series.map((s) => `<span class="legend-key"><i style="background:${s.color}"></i>${s.short ?? s.name}</span>`).join("") : ""}
         </div>
         <div class="plot"></div>
-      </div>`).join("")}</div>`;
-    }
+      </div>`).join("");
+
+    const renderRanges = () => `<div class="ranges" role="group" aria-label="Chart range">${views.map((v) =>
+      `<button type="button" data-range="${v.name}" aria-pressed="${v === view}">${v.name}</button>`).join("")}</div>`;
 
     // ===== Page =====
 
-    let charted = null;
+    let views = [];      // the ranges there is data for
+    let view = null;     // the one on screen
+    let range = "24 hours"; // embed: the chosen range; kept across refreshes
+    let shown = [];      // the charts on screen, in order
+    let openTile = null; // embed: the tile whose chart is open; kept across refreshes
     let observer = null;
 
     function drawAll() {
-      document.querySelectorAll("#station .plot").forEach((plot, n) => drawChart(plot, charted.charts[n], charted.t0));
+      document.querySelectorAll("#station .plot").forEach((plot, n) => drawChart(plot, shown[n], view));
+    }
+
+    const hasChart = (tile) => views.some((v) => v.charts.some((c) => c.key === tile));
+
+    function showCharts(el) {
+      el.querySelectorAll(".charts, .tip").forEach((x) => x.remove());
+      const tile = el.querySelector(`[data-tile="${openTile}"]`);
+      const usable = EMBED ? views.filter((v) => v.charts.some((c) => c.key === openTile)) : views;
+      view = usable.find((v) => v.name === range) ?? usable[0] ?? null;
+      // The humidity chart only opens from its tile; signage has room for four.
+      shown = view && (!EMBED || tile) ? view.charts.filter((c) => (EMBED ? c.key === openTile : c.key !== "humidity")) : [];
+      el.classList.toggle("with-charts", shown.length > 0);
+      el.querySelectorAll('[role="button"]').forEach((t) => t.setAttribute("aria-expanded", String(shown.length > 0 && t === tile)));
+
+      observer?.disconnect();
+      if (!shown.length) return;
+      const block = Object.assign(document.createElement("div"), { className: "charts" });
+      block.innerHTML = EMBED ? renderRanges() + renderCharts() + renderTable() : renderCharts();
+      const tiles = [...el.querySelectorAll(".reading")];
+      const rowEnd = EMBED ? tiles.findLast((t) => t.offsetTop === tile.offsetTop) : tiles.at(-1);
+      rowEnd.after(block);
+      el.insertAdjacentHTML("beforeend", `<div class="tip"></div>`);
+      drawAll();
+      // Charts are drawn at their box's pixel size, so redraw whenever a box changes.
+      observer = new ResizeObserver(drawAll);
+      el.querySelectorAll(".plot").forEach((p) => observer.observe(p));
+    }
+
+    function toggleTile(el, e) {
+      const button = e.target.closest?.("[data-range]");
+      if (button && e.type === "click") {
+        range = button.dataset.range;
+        showCharts(el);
+        el.querySelector(`[data-range="${range}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      const tile = e.target.closest?.('[role="button"]');
+      if (!tile) return;
+      e.preventDefault();
+      openTile = openTile === tile.dataset.tile ? null : tile.dataset.tile;
+      showCharts(el);
+      postHeight();
+    }
+
+    // Attached once; each refresh replaces the panel's contents.
+    function attachEvents(el) {
+      el.addEventListener("pointermove", (e) => showHover(el, e));
+      el.addEventListener("pointerdown", (e) => showHover(el, e));
+      el.addEventListener("pointerleave", () => hideHover(el));
+      el.addEventListener("click", (e) => toggleTile(el, e));
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") toggleTile(el, e); });
+      // The number of tiles per row can change, which moves the open chart.
+      let width = innerWidth;
+      window.addEventListener("resize", () => {
+        if (EMBED && innerWidth !== width && shown.length) showCharts(el);
+        width = innerWidth;
+      });
     }
 
     function renderStation(el, s) {
       const tiles = renderTiles(s);
       if (!tiles) return showMessage(el, "No readings from the station.");
-      charted = buildCharts(s.history?.series);
-      el.classList.toggle("with-charts", Boolean(charted));
-      el.innerHTML = tiles + (charted ? `${renderCharts(charted)}${renderTable(charted)}<div class="tip"></div>` : "");
-
-      if (!el.dataset.hover) {
-        el.dataset.hover = "1";
-        el.addEventListener("pointermove", (e) => showHover(el, e));
-        el.addEventListener("pointerdown", (e) => showHover(el, e));
-        el.addEventListener("pointerleave", () => hideHover(el));
+      views = [
+        buildDayView(s.history?.series),
+        // Signage has no buttons to change the range, so it only needs the first.
+        ...(EMBED ? [buildDailyView(s.daily, 30, "30 days"), buildDailyView(s.daily, 365, "12 months")] : []),
+      ].filter((v) => v?.charts.length);
+      const focused = el.contains(document.activeElement) ? document.activeElement.dataset.tile : null;
+      el.innerHTML = tiles;
+      if (EMBED) {
+        el.querySelectorAll(".reading").forEach((t) => {
+          if (!hasChart(t.dataset.tile)) return;
+          t.setAttribute("role", "button");
+          t.tabIndex = 0;
+        });
+        if (focused) el.querySelector(`[data-tile="${focused}"]`)?.focus({ preventScroll: true });
       }
-      // Charts are drawn at their box's pixel size, so redraw whenever a box changes.
-      observer?.disconnect();
-      observer = new ResizeObserver(drawAll);
-      el.querySelectorAll(".plot").forEach((p) => observer.observe(p));
+      if (!el.dataset.ready) { attachEvents(el); el.dataset.ready = "1"; }
+      showCharts(el);
 
       const source = document.querySelector(".page-foot .source");
       source.textContent = s.name ? `${s.name} (Ambient Weather)` : "Powderpigs weather station";
