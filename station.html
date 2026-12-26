@@ -90,16 +90,17 @@
     .charts { grid-column: 1 / -1; display: grid; gap: 0.6rem 1rem; min-width: 0; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     @media (orientation: portrait) { html:not(.embed) .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } }
     html.embed .charts { grid-template-columns: minmax(0, 1fr); padding: 0.8rem; border: 1px solid var(--grid-strong); border-radius: 0.5rem; background: var(--surface); }
-    /* ?embed&details: totals and every chart, always open. */
+    /* ?embed&details: every chart, always open, with totals under them. */
     html.details #station { display: block; }
     html.details .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.2rem; }
+    html.embed.details .plot { height: 220px; }
     html.details .charts > :not(.chart), html.details .chart[data-chart="temp"] { grid-column: 1 / -1; }
     @media (max-width: 600px) { html.details .charts { grid-template-columns: minmax(0, 1fr); } }
     .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin: 0; }
     .totals > div { min-width: 0; padding: 0.6rem 0.8rem; border-radius: 0.5rem; background: var(--color-surface-subtle); }
     .totals dt { font-size: 0.8rem; font-weight: bold; color: var(--ink-2); }
     .totals dd { margin: 0; font-size: 0.8rem; color: var(--ink-3); }
-    .totals dd.value { font-size: 1.4rem; font-weight: bold; line-height: 1.25; color: var(--color-text-brand); }
+    .totals dd.value { font-size: 1.1rem; font-weight: bold; line-height: 1.25; color: var(--color-text-brand); }
     .coverage { margin: 0; font-size: 0.85rem; color: var(--ink-2); }
     .ranges { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .ranges button {
@@ -151,7 +152,7 @@
     // Pressure change over 3 hours, in inHg, that counts as rising or falling.
     const PRESSURE_STEADY_IN = 0.03;
 
-    // ?embed&details shows totals and every chart instead of the current readings.
+    // ?embed&details shows every chart, with totals under them, instead of the current readings.
     const DETAILS = EMBED && new URLSearchParams(location.search).has("details");
     if (DETAILS) document.documentElement.classList.add("details");
 
@@ -665,7 +666,7 @@
       observer?.disconnect();
       if (!shown.length) return;
       const block = Object.assign(document.createElement("div"), { className: "charts" });
-      block.innerHTML = EMBED ? renderRanges() + (DETAILS ? renderTotals() : "") + renderCharts() + renderTable() : renderCharts();
+      block.innerHTML = EMBED ? renderRanges() + renderCharts() + (DETAILS ? renderTotals() : "") + renderTable() : renderCharts();
       if (DETAILS) el.append(block);
       else {
         const tiles = [...el.querySelectorAll(".reading")];

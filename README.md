@@ -127,4 +127,4 @@ to fit. Wix doesn't run the Knack resize script, so set the height by hand with 
 The station has two embeds:
 
 - `station.html?embed`: temperature, wind and precipitation as a thermometer, compass and rain gauge; click one to open its chart.
-- `station.html?embed&details`: totals and all five charts, always showing, for 24 hours, 30 days or 12 months.
+- `station.html?embed&details`: all five charts, always showing, with totals under them, for 24 hours, 30 days or 12 months.
