@@ -4,6 +4,8 @@
 const API_URL = "https://snoq.max-4f5.workers.dev/";
 // WSDOT pass report, alerts and travel times via worker/wsdot.js (holds the access code).
 const WSDOT_WORKER_URL = "https://wsdot.max-4f5.workers.dev/";
+// Powderpigs Ambient Weather station via worker/ambient.js (holds the API keys).
+const AMBIENT_WORKER_URL = "https://ambient.max-4f5.workers.dev/";
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 // ?embed switches to the embed styles in common.css. Inside an iframe, the page

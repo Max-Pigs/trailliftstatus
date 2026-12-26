@@ -15,6 +15,7 @@ Live status boards for Summit at Snoqualmie, served by GitHub Pages from `main`:
 | `conditions.html` | `/trailliftstatus/conditions.html` | Snoqualmie Pass Conditions: full EB/WB restrictions, WSDOT road and weather report, travel time vs normal, I-90 alerts, 2 featured cams |
 | `cameras.html` | `/trailliftstatus/cameras.html` | Not for signage: a map of the I-90 cams for choosing which ones `pass.html` shows |
 | `weather.html` | `/trailliftstatus/weather.html` | Snow Conditions: base depth, 24h snow and surface for each base area |
+| `station.html` | `/trailliftstatus/station.html` | Pigpen Weather Station: live readings from the Powderpigs Ambient Weather station (temperature with 24h high/low, wind, humidity, pressure trend, precipitation); flags the station as offline after 30 minutes without a reading |
 
 The same pages run on the digital signage screens (Yodeck, portrait or landscape)
 and embed in the Knack app.
@@ -55,7 +56,7 @@ To test locally, run `python3 -m http.server 8080` and open
 
 Each weather page shows a single source, so it's always clear whose forecast you're reading:
 NWS (`forecast.html`, `hourly.html`, `discussion.html`), NWAC (`avalanche.html`), WSDOT (`conditions.html`), and the
-resort feed (`weather.html`, Snow Conditions). NWS and NWAC are read straight from their public APIs
+resort feed (`weather.html`, Snow Conditions), plus the Powderpigs Ambient Weather station (`station.html`). NWS and NWAC are read straight from their public APIs
 (no key, no worker). Long NWAC text is cut at whole paragraphs on signage; embeds show all of it.
 
 ## How it works
@@ -98,3 +99,19 @@ half width (960×1080) and half height (1920×540). Text shrinks to fit, so busy
 
 There is no build step. Edit a file, open it in a browser to check it, and push to `main`.
 Pushing to `main` publishes it live.
+
+## Powderpigs weather station (Ambient Weather)
+
+`station.html` reads the station through [`worker/ambient.js`](worker/ambient.js), a Cloudflare Worker
+that keeps the Ambient API keys out of the public page. Setup steps are at the top of that file:
+create an API key and an Application key at ambientweather.net, deploy the worker as `ambient`,
+and add the keys as the secrets `AMBIENT_API_KEY` and `AMBIENT_APPLICATION_KEY`.
+
+Ambient's tipping-bucket rain gauge only counts snow once it melts, unless it's heated,
+so the precipitation numbers run low while it's snowing.
+
+## Embedding in Wix (powderpigs.com)
+
+In the Wix editor: **Add (+) → Embed Code → Embed a Site**, paste a page URL with `?embed`
+(for example `https://max-pigs.github.io/trailliftstatus/station.html?embed`), and drag the box
+to fit. Wix doesn't run the Knack resize script, so set the height by hand with a little room to spare.

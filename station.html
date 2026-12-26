@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pigpen weather station</title>
+  <link rel="stylesheet" href="common.css">
+  <script src="common.js"></script>
+  <style>
+    #station { --cols: 3; --cols-portrait: 2; --embed-min-col: 200px; }
+
+    .reading {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.2em;
+      min-width: 0;
+      padding: 0.6em 0.8em;
+      border-radius: 0.5rem;
+      background: var(--color-surface-selected);
+      font-size: 1.1rem;
+    }
+    html.embed .reading { font-size: 1rem; }
+    .reading h3 { margin: 0; font-size: 0.9em; font-weight: 700; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+    .reading .big { font-size: 2.4em; font-weight: 700; line-height: 1.05; color: var(--color-text-brand); }
+    .reading .big small { font-size: 0.45em; font-weight: 600; }
+    .reading p { margin: 0; }
+    .reading .sub { color: var(--color-text-secondary); }
+
+    /* Temperature gets the first two columns; full width in an embed. */
+    .reading.now { grid-column: span 2; }
+    html.embed .reading.now { grid-column: 1 / -1; }
+    .reading.now .big { font-size: 4.2em; }
+    .reading.now.freezing { background: var(--color-surface-night); }
+    .reading.now.freezing :is(h3, .big, .sub) { color: var(--color-text-on-inverse); }
+
+    .arrow { display: inline-block; }
+    .banner.offline { background: var(--color-status-warning-bg); color: var(--color-status-warning); }
+  </style>
+</head>
+<body>
+  <header class="page-head">
+    <h1>Pigpen weather station</h1>
+    <div class="page-status"></div>
+  </header>
+
+  <div id="station" class="panel">Loading station...</div>
+
+  <footer class="page-foot">
+    <span class="source">Powderpigs weather station</span>
+    <span class="updated"></span>
+  </footer>
+
+  <script>
+    // Older than this and the station is probably offline (it reports every minute or so).
+    const STALE_MINUTES = 30;
+    // Pressure change over 3 hours, in inHg, that counts as rising or falling.
+    const PRESSURE_STEADY_IN = 0.03;
+
+    const fetchStation = () => fetchJson(AMBIENT_WORKER_URL);
+
+    const has = (x) => x != null;
+    const round = (x, digits = 0) => Number(x).toFixed(digits);
+    const deg = (f) => `${round(f)}°`;
+
+    const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+    const compass = (d) => COMPASS[Math.round(d / 22.5) % 16];
+
+    // ↓ points the way the wind blows; turned by the direction it comes from.
+    const windArrow = (d) =>
+      `<span class="arrow" style="transform: rotate(${round(d)}deg)" aria-hidden="true">↓</span>`;
+
+    function pressureTrend(change) {
+      if (!has(change)) return "";
+      if (Math.abs(change) < PRESSURE_STEADY_IN) return "Steady over 3h";
+      return `${change > 0 ? "↑ Rising" : "↓ Falling"} ${round(Math.abs(change), 2)} in 3h`;
+    }
+
+    const inches = (x) => `${round(x, 2)}"`;
+
+    // Each tile is left out when the station has no reading for it.
+    function renderTiles(s) {
+      const h = s.history;
+      const tiles = [];
+
+      if (has(s.temperatureF)) {
+        const range = has(h?.highF) ? `24h high ${deg(h.highF)} · low ${deg(h.lowF)}` : "";
+        const feels = has(s.feelsLikeF) && Math.round(s.feelsLikeF) !== Math.round(s.temperatureF)
+          ? `Feels like ${deg(s.feelsLikeF)}` : "";
+        tiles.push(`<div class="reading now${s.temperatureF <= 32 ? " freezing" : ""}">
+          <h3>Temperature</h3>
+          <div class="big">${deg(s.temperatureF)}</div>
+          ${[feels, range].filter(Boolean).map((t) => `<p class="sub">${t}</p>`).join("")}
+        </div>`);
+      }
+
+      if (has(s.windMph)) {
+        const dir = has(s.windDir) && s.windMph > 0 ? ` ${windArrow(s.windDir)} ${compass(s.windDir)}` : "";
+        tiles.push(`<div class="reading">
+          <h3>Wind</h3>
+          <div class="big">${round(s.windMph)} <small>mph${dir}</small></div>
+          ${has(s.gustMph) ? `<p>Gusts ${round(s.gustMph)} mph</p>` : ""}
+          ${has(s.maxGustTodayMph) ? `<p class="sub">Top gust today ${round(s.maxGustTodayMph)} mph</p>` : ""}
+        </div>`);
+      }
+
+      if (has(s.humidity)) {
+        tiles.push(`<div class="reading">
+          <h3>Humidity</h3>
+          <div class="big">${round(s.humidity)}<small>%</small></div>
+          ${has(s.dewPointF) ? `<p class="sub">Dew point ${deg(s.dewPointF)}</p>` : ""}
+        </div>`);
+      }
+
+      if (has(s.pressureInHg)) {
+        const trend = pressureTrend(h?.pressureChange3h);
+        tiles.push(`<div class="reading">
+          <h3>Pressure</h3>
+          <div class="big">${round(s.pressureInHg, 2)} <small>inHg</small></div>
+          ${trend ? `<p class="sub">${trend}</p>` : ""}
+        </div>`);
+      }
+
+      if (has(s.rainTodayIn)) {
+        tiles.push(`<div class="reading">
+          <h3>Precipitation</h3>
+          <div class="big">${inches(s.rainTodayIn)} <small>today</small></div>
+          ${has(s.rainHourIn) ? `<p>Last hour ${inches(s.rainHourIn)}</p>` : ""}
+          ${has(s.rainEventIn) ? `<p class="sub">This storm ${inches(s.rainEventIn)}</p>` : ""}
+        </div>`);
+      }
+
+      return tiles.join("");
+    }
+
+    function renderStation(el, s) {
+      const tiles = renderTiles(s);
+      if (!tiles) return showMessage(el, "No readings from the station.");
+      el.innerHTML = tiles;
+
+      const source = document.querySelector(".page-foot .source");
+      source.textContent = s.name ? `${s.name} (Ambient Weather)` : "Powderpigs weather station";
+
+      const minutesOld = (Date.now() - Date.parse(s.updated)) / 60e3;
+      return {
+        statusHtml: minutesOld > STALE_MINUTES
+          ? `<span class="banner offline">Station offline · last reading ${escapeHtml(formatTime(s.updated))}</span>`
+          : "",
+      };
+    }
+
+    startPage("station", renderStation, (s) => s?.updated, fetchStation);
+  </script>
+</body>
+</html>
