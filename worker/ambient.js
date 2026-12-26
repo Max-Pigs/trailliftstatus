@@ -16,17 +16,22 @@
 // To update: open the worker -> Edit code, paste this file over it, Deploy.
 //
 // Response (cached 5 minutes):
-//   { name, location, updated, temperatureF, feelsLikeF, dewPointF, humidity,
+//   { name, updated, temperatureF, feelsLikeF, dewPointF, humidity,
 //     windMph, gustMph, windDir, maxGustTodayMph, pressureInHg,
 //     rainHourIn, rainTodayIn, rainEventIn, solarWm2, uv,
-//     history: { highF, lowF, pressureChange3h } | null }
+//     history: { highF, lowF, pressureChange3h,
+//                series: { time, temperatureF, humidity, windMph, gustMph,
+//                          pressureInHg, rainTodayIn } } | null }
+// history covers the last 24 hours. series holds one array per reading, oldest first;
+// time is in epoch milliseconds.
 // Any reading the station doesn't have is null. history is null when that call fails;
 // the current readings still return.
 
 const CACHE_SECONDS = 300;
 const API = "https://rt.ambientweather.net/v1";
-// Records are every 5 minutes, so 288 is the last 24 hours.
+// Records are every 5 minutes, so 288 (Ambient's maximum) is the last 24 hours.
 const HISTORY_RECORDS = 288;
+const HISTORY_MS = 24 * 3600e3;
 // Ambient allows one request per second per key.
 const RATE_LIMIT_MS = 1100;
 
@@ -48,7 +53,6 @@ export function normalizeDevice(device) {
   const d = device.lastData ?? {};
   return {
     name: device.info?.name?.trim() || null,
-    location: device.info?.location?.trim() || device.info?.coords?.location?.trim() || null,
     updated: num(d.dateutc) ? new Date(d.dateutc).toISOString() : null,
     temperatureF: num(d.tempf),
     feelsLikeF: num(d.feelsLike),
@@ -67,16 +71,30 @@ export function normalizeDevice(device) {
   };
 }
 
-// records: newest first, every 5 minutes.
-export function summarizeHistory(records) {
-  const temps = records.map((r) => num(r.tempf)).filter((t) => t != null);
-  const now = records[0];
-  const threeHoursAgo = records.find((r) => now.dateutc - r.dateutc >= 3 * 3600e3);
-  const p0 = num(now?.baromrelin), p3 = num(threeHoursAgo?.baromrelin);
+// records: newest first. A station set to record every 30 minutes returns days of them,
+// so only the last 24 hours are kept.
+export function summarizeHistory(records, now = Date.now()) {
+  const recent = records.filter((r) => num(r.dateutc) && now - r.dateutc <= HISTORY_MS)
+    .sort((a, b) => a.dateutc - b.dateutc);
+  if (!recent.length) return null;
+  const temps = recent.map((r) => num(r.tempf)).filter((t) => t != null);
+  const latest = recent.at(-1);
+  const threeHoursAgo = recent.findLast((r) => latest.dateutc - r.dateutc >= 3 * 3600e3);
+  const p0 = num(latest.baromrelin), p3 = num(threeHoursAgo?.baromrelin);
+  const column = (key) => recent.map((r) => num(r[key]));
   return {
     highF: temps.length ? Math.max(...temps) : null,
     lowF: temps.length ? Math.min(...temps) : null,
     pressureChange3h: p0 != null && p3 != null ? Math.round((p0 - p3) * 100) / 100 : null,
+    series: {
+      time: column("dateutc"),
+      temperatureF: column("tempf"),
+      humidity: column("humidity"),
+      windMph: column("windspeedmph"),
+      gustMph: column("windgustmph"),
+      pressureInHg: column("baromrelin"),
+      rainTodayIn: column("dailyrainin"),
+    },
   };
 }
 
@@ -95,7 +113,7 @@ export default {
     }
 
     const cache = caches.default;
-    const cacheKey = new Request(new URL("/station-v1", request.url).toString());
+    const cacheKey = new Request(new URL("/station-v2", request.url).toString());
     const cached = await cache.match(cacheKey);
     if (cached) return cached;
 
@@ -118,7 +136,7 @@ export default {
       const records = await getJson(
         `${API}/devices/${device.macAddress}?${keys}&limit=${HISTORY_RECORDS}`
       );
-      if (records.length) history = summarizeHistory(records);
+      history = summarizeHistory(records);
     } catch (err) {
       console.error("Ambient history:", err);
     }

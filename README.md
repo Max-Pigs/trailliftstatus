@@ -15,7 +15,7 @@ Live status boards for Summit at Snoqualmie, served by GitHub Pages from `main`:
 | `conditions.html` | `/trailliftstatus/conditions.html` | Snoqualmie Pass Conditions: full EB/WB restrictions, WSDOT road and weather report, travel time vs normal, I-90 alerts, 2 featured cams |
 | `cameras.html` | `/trailliftstatus/cameras.html` | Not for signage: a map of the I-90 cams for choosing which ones `pass.html` shows |
 | `weather.html` | `/trailliftstatus/weather.html` | Snow Conditions: base depth, 24h snow and surface for each base area |
-| `station.html` | `/trailliftstatus/station.html` | Pigpen Weather Station: live readings from the Powderpigs Ambient Weather station (temperature with 24h high/low, wind, humidity, pressure trend, precipitation); flags the station as offline after 30 minutes without a reading |
+| `station.html` | `/trailliftstatus/station.html` | Pigpen Weather Station: live readings from the Powderpigs Ambient Weather station (temperature with 24h high/low, wet bulb, wind, humidity, pressure trend, precipitation) and 24-hour history charts; flags the station as offline after 30 minutes without a reading |
 
 The same pages run on the digital signage screens (Yodeck, portrait or landscape)
 and embed in the Knack app.
@@ -109,6 +109,10 @@ and add the keys as the secrets `AMBIENT_API_KEY` and `AMBIENT_APPLICATION_KEY`.
 
 Ambient's tipping-bucket rain gauge only counts snow once it melts, unless it's heated,
 so the precipitation numbers run low while it's snowing.
+
+Wet bulb is calculated in the page from temperature and humidity. The 24-hour charts need the
+`history.series` data from the current `worker/ambient.js`; with an older copy deployed, the page
+shows the tiles without charts.
 
 ## Embedding in Wix (powderpigs.com)
 
