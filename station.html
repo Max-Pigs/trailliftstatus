@@ -32,6 +32,7 @@
     @media (max-width: 600px) {
       html.embed .reading { grid-column: span 3; }
       html.embed .reading[data-tile="temp"] { grid-column: 1 / -1; }
+      html.embed .instrument .big.long { font-size: 1.65em; }
     }
 
     .reading {
@@ -57,6 +58,23 @@
     .reading.freezing { background: var(--color-surface-night); }
     .reading.freezing :is(h3, .big, .sub) { color: var(--color-text-on-inverse); }
 
+    /* Embeds draw each main reading as an instrument beside its number. */
+    .instrument { display: flex; align-items: center; justify-content: center; gap: 0.5rem; margin: 0.3rem 0; }
+    .instrument svg { flex: none; height: 7.6rem; width: auto; overflow: visible; font-family: var(--font-family-body); }
+    .instrument .big { font-size: 2.8em; }
+    .instrument .big.long { font-size: 2em; }
+    .instrument .big small { display: block; font-size: 0.35em; line-height: 1.3; }
+    html.embed .reading { justify-content: flex-start; }
+    html.embed .reading p { text-align: center; font-size: 0.85rem; line-height: 1.35; }
+    .g-line { fill: none; stroke: var(--ink-3); }
+    .g-back { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
+    .g-text { fill: var(--ink-2); font-size: 10px; }
+    .g-main { fill: var(--color-text-brand); }
+    .g-warm { fill: var(--series-2); }
+    .g-cold { fill: var(--color-surface-highlight); }
+    .freezing .g-line { stroke: var(--color-text-on-inverse); }
+    .freezing .g-text { fill: var(--color-text-on-inverse); }
+
     /* Embeds: a tile opens its chart, which sits directly under that tile's row. */
     .reading[role="button"] { position: relative; cursor: pointer; }
     .reading[role="button"]::after {
@@ -72,6 +90,17 @@
     .charts { grid-column: 1 / -1; display: grid; gap: 0.6rem 1rem; min-width: 0; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     @media (orientation: portrait) { html:not(.embed) .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } }
     html.embed .charts { grid-template-columns: minmax(0, 1fr); padding: 0.8rem; border: 1px solid var(--grid-strong); border-radius: 0.5rem; background: var(--surface); }
+    /* ?embed&details: totals and every chart, always open. */
+    html.details #station { display: block; }
+    html.details .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.2rem; }
+    html.details .charts > :not(.chart), html.details .chart[data-chart="temp"] { grid-column: 1 / -1; }
+    @media (max-width: 600px) { html.details .charts { grid-template-columns: minmax(0, 1fr); } }
+    .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin: 0; }
+    .totals > div { min-width: 0; padding: 0.6rem 0.8rem; border-radius: 0.5rem; background: var(--color-surface-subtle); }
+    .totals dt { font-size: 0.8rem; font-weight: bold; color: var(--ink-2); }
+    .totals dd { margin: 0; font-size: 0.8rem; color: var(--ink-3); }
+    .totals dd.value { font-size: 1.4rem; font-weight: bold; line-height: 1.25; color: var(--color-text-brand); }
+    .coverage { margin: 0; font-size: 0.85rem; color: var(--ink-2); }
     .ranges { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .ranges button {
       padding: 0.4em 0.9em; border: 1px solid var(--grid-strong); border-radius: 999px;
@@ -99,6 +128,7 @@
     .table-view th, .table-view td { padding: 2px 8px; border-bottom: 1px solid var(--grid-strong); text-align: right; white-space: nowrap; }
 
     .arrow { display: inline-block; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .banner.offline { background: var(--color-status-warning-bg); color: var(--color-status-warning); }
   </style>
 </head>
@@ -120,6 +150,10 @@
     const STALE_MINUTES = 30;
     // Pressure change over 3 hours, in inHg, that counts as rising or falling.
     const PRESSURE_STEADY_IN = 0.03;
+
+    // ?embed&details shows totals and every chart instead of the current readings.
+    const DETAILS = EMBED && new URLSearchParams(location.search).has("details");
+    if (DETAILS) document.documentElement.classList.add("details");
 
     const fetchStation = () => fetchJson(AMBIENT_WORKER_URL);
 
@@ -162,7 +196,7 @@
       return hi * 1.8 + 32;
     }
 
-    // Each tile is left out when the station has no reading for it.
+    // Signage tiles. Each is left out when the station has no reading for it.
     function renderTiles(s) {
       const h = s.history;
       const tiles = [];
@@ -219,6 +253,85 @@
       return tiles.join("");
     }
 
+    // ===== Embed tiles: a thermometer, a compass and a rain gauge =====
+
+    // The scale is round tens around the last 24 hours, at least 30 degrees tall.
+    function thermometer(now, low, high) {
+      let lo = Math.floor((Math.min(now, low) - 4) / 10) * 10, hi = Math.ceil((Math.max(now, high) + 4) / 10) * 10;
+      while (hi - lo < 30) { hi += 10; if (hi - lo < 30) lo -= 10; }
+      const y = (f) => 98 - ((f - lo) / (hi - lo)) * 88;
+      const step = hi - lo > 60 ? 20 : 10;
+      const ticks = [];
+      for (let f = lo; f <= hi; f += step) {
+        const crowded = lo < 32 && hi > 32 && Math.abs(y(f) - y(32)) < 11;
+        if (!crowded) ticks.push(`<line class="g-line" x1="36" x2="41" y1="${y(f)}" y2="${y(f)}"/><text class="g-text" x="44" y="${y(f) + 3.5}">${f}°</text>`);
+      }
+      if (lo < 32 && hi > 32) ticks.push(`<line class="g-line" stroke-width="2" x1="14" x2="41" y1="${y(32)}" y2="${y(32)}"/><text class="g-text" font-weight="bold" x="44" y="${y(32) + 3.5}">32°</text>`);
+      return `<svg viewBox="0 0 64 128" aria-hidden="true">
+        <path class="g-back" d="M18 10a7 7 0 0 1 14 0V101a12 12 0 1 1-14 0Z"/>
+        <g class="${now <= 32 ? "g-cold" : "g-warm"}"><rect x="21.5" y="${y(now)}" width="7" height="${108 - y(now)}" rx="2"/><circle cx="25" cy="111" r="8.5"/></g>
+        ${ticks.join("")}
+        <line class="g-line" stroke-width="4" stroke-linecap="round" x1="9" x2="9" y1="${y(high)}" y2="${y(low)}"/>
+      </svg>`;
+    }
+
+    // The pointer sits on the side the wind comes from and points the way it blows.
+    function windDial(mph, from) {
+      const ticks = Array.from({ length: 16 }, (_, i) => i % 4 ? `<line class="g-line" x1="64" x2="64" y1="9" y2="${i % 2 ? 13 : 16}" transform="rotate(${i * 22.5} 64 64)"/>` : "").join("");
+      const letters = [["N", 64, 19], ["E", 113, 68], ["S", 64, 117], ["W", 15, 68]].map(([t, x, y]) =>
+        `<text class="g-text" style="font-size:12px;font-weight:bold" x="${x}" y="${y}" text-anchor="middle">${t}</text>`).join("");
+      return `<svg viewBox="0 0 128 128" aria-hidden="true">
+        <circle class="g-back" cx="64" cy="64" r="60"/>${ticks}${letters}
+        ${has(from) && mph > 0 ? `<path class="g-warm" d="M64 39L55 22L64 26L73 22Z" transform="rotate(${round(from)} 64 64)"/>` : ""}
+        <text class="g-main" x="64" y="74" font-size="29" font-weight="bold" text-anchor="middle">${round(mph)}</text>
+        <text class="g-text" x="64" y="87" text-anchor="middle">mph</text>
+      </svg>`;
+    }
+
+    function rainGauge(inchesToday) {
+      const top = [0.5, 1, 2, 4].find((x) => x >= inchesToday) ?? Math.ceil(inchesToday / 4) * 4;
+      const y = (v) => 118 - (v / top) * 104;
+      const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => `<line class="g-line" x1="38" x2="${f % 0.5 ? 42 : 45}" y1="${y(f * top)}" y2="${y(f * top)}"/>
+        ${f % 0.5 ? "" : `<text class="g-text" x="48" y="${y(f * top) + 3.5}">${f * top}"</text>`}`).join("");
+      return `<svg viewBox="0 0 74 128" aria-hidden="true">
+        <path class="g-back" d="M4 6H38V114a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6Z"/>
+        ${inchesToday > 0 ? `<rect class="g-cold" x="6" y="${y(inchesToday)}" width="30" height="${118 - y(inchesToday)}" rx="1"/>` : ""}
+        ${ticks}
+      </svg>`;
+    }
+
+    function renderInstruments(s) {
+      const h = s.history;
+      const tiles = [];
+      const lines = (...texts) => texts.filter(Boolean).map((t) => `<p class="sub">${t}</p>`).join("");
+      if (has(s.temperatureF)) {
+        const t = s.temperatureF, wet = wetBulbF(t, s.humidity), range = has(h?.highF);
+        const feels = has(s.feelsLikeF) && Math.round(s.feelsLikeF) !== Math.round(t) ? `Feels like ${deg(s.feelsLikeF)}` : "";
+        tiles.push(`<div data-tile="temp" class="reading${t <= 32 ? " freezing" : ""}">
+          <h3>Temperature</h3>
+          <div class="instrument">${thermometer(t, range ? Math.min(h.lowF, t) : t, range ? Math.max(h.highF, t) : t)}<div class="big">${deg(t)}</div></div>
+          ${lines(feels, has(wet) ? `Wet bulb ${round(wet, 1)}°` : "", range ? `24h high ${deg(h.highF)} · low ${deg(h.lowF)}` : "")}
+        </div>`);
+      }
+      if (has(s.windMph)) {
+        const from = has(s.windDir) && s.windMph > 0 ? `From ${compass(s.windDir)}` : "";
+        const gusts = has(s.gustMph) ? `Gusts ${round(s.gustMph)} mph` : "";
+        tiles.push(`<div data-tile="wind" class="reading">
+          <h3>Wind</h3>
+          <div class="instrument">${windDial(s.windMph, s.windDir)}<span class="visually-hidden">${round(s.windMph)} mph</span></div>
+          ${lines([from, gusts].filter(Boolean).join(" · "), has(s.maxGustTodayMph) ? `Top gust today ${round(s.maxGustTodayMph)} mph` : "")}
+        </div>`);
+      }
+      if (has(s.rainTodayIn)) {
+        tiles.push(`<div data-tile="rain" class="reading">
+          <h3>Precipitation</h3>
+          <div class="instrument">${rainGauge(s.rainTodayIn)}<div class="big long">${inches(s.rainTodayIn)}<small>today</small></div></div>
+          ${lines(has(s.rainRateInHr) ? `Rate ${round(s.rainRateInHr, 2)} in/hr` : "", has(s.rainEventIn) ? `This storm ${inches(s.rainEventIn)}` : "")}
+        </div>`);
+      }
+      return tiles.join("");
+    }
+
     // ===== Last 24 hours: readings -> 15-minute slots on one time axis =====
 
     const SLOT_MS = 15 * 60e3;
@@ -254,9 +367,28 @@
 
     const hasValues = (c) => (c.bins?.map((b) => b.value) ?? c.series.flatMap((x) => x.values)).some(has);
 
-    // A view is { name, n, maxGap, marks, label, rows, charts }: n slots across, marks for the
-    // time axis, label(i) for the tooltip and table, rows for the table.
-    function buildDayView(series) {
+    // ===== Totals over a range, for the details embed =====
+    // Each argument is one array per reading or per day; when(k) names the time of entry k.
+
+    function buildTotals({ high, low, wind, gust, humidity, rain }, when) {
+      const pick = (values, best) => values.reduce((at, v, k) => (has(v) && (at < 0 || best(v, values[at])) ? k : at), -1);
+      const most = (values) => pick(values, (a, b) => a > b), least = (values) => pick(values, (a, b) => a < b);
+      const average = (values) => { const a = values.filter(has); return a.length ? mean(a) : null; };
+      const hi = most(high), lo = least(low), top = most(gust);
+      const avgWind = average(wind), avgHumidity = average(humidity);
+      return [
+        has(rain) && { label: "Total precipitation", value: inches(rain) },
+        hi >= 0 && { label: "High", value: deg(high[hi]), sub: when(hi) },
+        lo >= 0 && { label: "Low", value: deg(low[lo]), sub: when(lo) },
+        top >= 0 && { label: "Top gust", value: `${round(gust[top])} mph`, sub: gust[top] > 0 ? when(top) : "" },
+        has(avgWind) && { label: "Average wind", value: `${round(avgWind, 1)} mph` },
+        has(avgHumidity) && { label: "Average humidity", value: `${round(avgHumidity)}%` },
+      ].filter(Boolean);
+    }
+
+    // A view is { name, n, maxGap, marks, label, rows, charts, totals, coverage }: n slots across,
+    // marks for the time axis, label(i) for the tooltip and table, rows for the table.
+    function buildDayView(series, maxGustToday) {
       if (!series?.time?.length) return null;
       const t0 = (Math.floor(Date.now() / SLOT_MS) + 1 - SLOTS) * SLOT_MS;
       const slots = (values, combine) => toSlots(series.time, values, t0, combine);
@@ -289,7 +421,17 @@
         if (h % 6 === 0) marks.push({ i, strong: h === 0, text: h === 0 ? clock(t, { weekday: "short" }) : h === 12 ? "Noon" : h === 6 ? "6a" : "6p" });
       }
       const label = (i) => clock(t0 + i * SLOT_MS, { weekday: "short", hour: "numeric", minute: "2-digit" });
-      return { name: "24 hours", n: SLOTS, maxGap: MAX_GAP, marks, rows, label, charts };
+      const rain = series.rainTodayIn.some(has) ? toHourlyRain(series.time, series.rainTodayIn, t0).reduce((sum, b) => sum + b.value, 0) : null;
+      const totals = buildTotals({ high: series.temperatureF, low: series.temperatureF, wind: series.windMph, gust: series.gustMph,
+        humidity: series.humidity, rain },
+        (k) => clock(series.time[k], { weekday: "short", hour: "numeric", minute: "2-digit" }));
+      // The station's own daily maximum catches gusts that fall between the 5-minute readings.
+      const topGust = totals.find((t) => t.label === "Top gust");
+      if (topGust && has(maxGustToday) && maxGustToday > Math.max(...series.gustMph.filter(has))) {
+        topGust.value = `${round(maxGustToday)} mph`;
+        topGust.sub = "Today";
+      }
+      return { name: "24 hours", n: SLOTS, maxGap: MAX_GAP, marks, rows, label, charts, totals };
     }
 
     // ===== Longer ranges: one slot per day, ending yesterday =====
@@ -324,7 +466,14 @@
           marks.push({ i, strong: n > 31 && utc(i, { month: "numeric" }) === "1", text: utc(i, n > 31 ? { month: "short" } : { month: "short", day: "numeric" }) });
         }
       }
-      return { name, n, maxGap: 1, marks, rows: Array.from({ length: n }, (_, i) => i),
+      // Averages here are averages of each day's average.
+      const rainDays = slots(daily.rainIn).filter(has);
+      const totals = buildTotals({ high: slots(daily.highF), low: slots(daily.lowF), wind: slots(daily.windMph), gust: slots(daily.gustMph),
+        humidity: slots(daily.humidity), rain: rainDays.length ? rainDays.reduce((a, b) => a + b, 0) : null },
+        (i) => utc(i, { month: "short", day: "numeric" }));
+      const saved = slots(daily.date).filter(has).length;
+      const coverage = saved < n ? `Based on the ${saved} ${saved === 1 ? "day" : "days"} of history available.` : "";
+      return { name, n, maxGap: 1, totals, coverage, marks, rows: Array.from({ length: n }, (_, i) => i),
         label: (i) => utc(i, { month: "short", day: "numeric", year: "numeric" }), charts };
     }
 
@@ -473,7 +622,7 @@
       </table></details>`;
     }
 
-    const renderCharts = () => shown.map((c) => `<div class="chart">
+    const renderCharts = () => shown.map((c) => `<div class="chart" data-chart="${c.key}">
         <div class="chart-head"><h2>${c.title} <span class="unit">${c.unit}${EMBED ? "" : ", 24h"}</span></h2>
           ${c.series?.length > 1 ? c.series.map((s) => `<span class="legend-key"><i style="background:${s.color}"></i>${s.short ?? s.name}</span>`).join("") : ""}
         </div>
@@ -482,6 +631,10 @@
 
     const renderRanges = () => `<div class="ranges" role="group" aria-label="Chart range">${views.map((v) =>
       `<button type="button" data-range="${v.name}" aria-pressed="${v === view}">${v.name}</button>`).join("")}</div>`;
+
+    const renderTotals = () => `<dl class="totals">${view.totals.map((t) =>
+      `<div><dt>${t.label}</dt><dd class="value">${t.value}</dd>${t.sub ? `<dd>${t.sub}</dd>` : ""}</div>`).join("")}</dl>
+      ${view.coverage ? `<p class="coverage">${view.coverage}</p>` : ""}`;
 
     // ===== Page =====
 
@@ -501,20 +654,24 @@
     function showCharts(el) {
       el.querySelectorAll(".charts, .tip").forEach((x) => x.remove());
       const tile = el.querySelector(`[data-tile="${openTile}"]`);
-      const usable = EMBED ? views.filter((v) => v.charts.some((c) => c.key === openTile)) : views;
+      const usable = EMBED && !DETAILS ? views.filter((v) => v.charts.some((c) => c.key === openTile)) : views;
       view = usable.find((v) => v.name === range) ?? usable[0] ?? null;
       // The humidity chart only opens from its tile; signage has room for four.
-      shown = view && (!EMBED || tile) ? view.charts.filter((c) => (EMBED ? c.key === openTile : c.key !== "humidity")) : [];
+      if (DETAILS) shown = view?.charts ?? [];
+      else shown = view && (!EMBED || tile) ? view.charts.filter((c) => (EMBED ? c.key === openTile : c.key !== "humidity")) : [];
       el.classList.toggle("with-charts", shown.length > 0);
       el.querySelectorAll('[role="button"]').forEach((t) => t.setAttribute("aria-expanded", String(shown.length > 0 && t === tile)));
 
       observer?.disconnect();
       if (!shown.length) return;
       const block = Object.assign(document.createElement("div"), { className: "charts" });
-      block.innerHTML = EMBED ? renderRanges() + renderCharts() + renderTable() : renderCharts();
-      const tiles = [...el.querySelectorAll(".reading")];
-      const rowEnd = EMBED ? tiles.findLast((t) => t.offsetTop === tile.offsetTop) : tiles.at(-1);
-      rowEnd.after(block);
+      block.innerHTML = EMBED ? renderRanges() + (DETAILS ? renderTotals() : "") + renderCharts() + renderTable() : renderCharts();
+      if (DETAILS) el.append(block);
+      else {
+        const tiles = [...el.querySelectorAll(".reading")];
+        const rowEnd = EMBED ? tiles.findLast((t) => t.offsetTop === tile.offsetTop) : tiles.at(-1);
+        rowEnd.after(block);
+      }
       el.insertAdjacentHTML("beforeend", `<div class="tip"></div>`);
       drawAll();
       // Charts are drawn at their box's pixel size, so redraw whenever a box changes.
@@ -528,6 +685,7 @@
         range = button.dataset.range;
         showCharts(el);
         el.querySelector(`[data-range="${range}"]`)?.focus({ preventScroll: true });
+        postHeight();
         return;
       }
       const tile = e.target.closest?.('[role="button"]');
@@ -554,15 +712,16 @@
     }
 
     function renderStation(el, s) {
-      const tiles = renderTiles(s);
+      const tiles = EMBED ? renderInstruments(s) : renderTiles(s);
       if (!tiles) return showMessage(el, "No readings from the station.");
       views = [
-        buildDayView(s.history?.series),
+        buildDayView(s.history?.series, s.maxGustTodayMph),
         // Signage has no buttons to change the range, so it only needs the first.
         ...(EMBED ? [buildDailyView(s.daily, 30, "30 days"), buildDailyView(s.daily, 365, "12 months")] : []),
       ].filter((v) => v?.charts.length);
       const focused = el.contains(document.activeElement) ? document.activeElement.dataset.tile : null;
-      el.innerHTML = tiles;
+      if (DETAILS && !views.length) return showMessage(el, "Station history isn't available right now.");
+      el.innerHTML = DETAILS ? "" : tiles;
       if (EMBED) {
         el.querySelectorAll(".reading").forEach((t) => {
           if (!hasChart(t.dataset.tile)) return;
