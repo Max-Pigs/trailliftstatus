@@ -399,7 +399,7 @@
       const slots = (values, combine) => toSlots(series.time, values, t0, combine);
       const wet = series.temperatureF.map((t, k) => wetBulbF(t, series.humidity[k]));
       const charts = [
-        { key: "temp", title: "Temperature", unit: "°F", fmt: (v) => `${round(v, 1)}°`, ref: { value: 32, label: "Freezing" }, skiers: true, follower: true,
+        { key: "temp", title: "Temperature", unit: "°F", fmt: (v) => `${round(v, 1)}°`, ref: { value: 32, label: "Freezing" },
           series: [
             { name: "Temperature", short: "Temp", values: slots(series.temperatureF), color: "var(--series-1)" },
             { name: "Wet bulb", values: slots(wet), color: "var(--series-2)" },
@@ -453,7 +453,7 @@
       };
       const navy = "var(--series-1)", red = "var(--series-2)";
       const charts = [
-        { key: "temp", title: "Temperature", unit: "°F", fmt: (v) => `${round(v)}°`, ref: { value: 32, label: "Freezing" }, skiers: true,
+        { key: "temp", title: "Temperature", unit: "°F", fmt: (v) => `${round(v)}°`, ref: { value: 32, label: "Freezing" },
           series: [{ name: "High", values: slots(daily.highF), color: red }, { name: "Low", values: slots(daily.lowF), color: navy }] },
         { key: "wind", title: "Wind", unit: "mph", fmt: (v) => `${round(v)} mph`, min: 0, minSpan: 5, peak: 1,
           series: [{ name: "Average", values: slots(daily.windMph), color: navy }, { name: "Top gust", values: slots(daily.gustMph), color: red }] },
@@ -503,38 +503,11 @@
       return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
     }
 
-    // Brand artwork (Powderpigs Design System). width: share of the chart's skier size;
-    // footX, footY: where the middle of the skis sits, as a share of the picture.
-    const SKIERS = {
-      instructor: { src: "assets/skier-instructor.svg", width: 1, footX: 0.58, footY: 0.95 },
-      child: { src: "assets/skier-child.svg", width: 0.72, footX: 0.6, footY: 0.905 },
-    };
-
-    function skierImage(skier, size, x, y, angle = 0) {
-      const w = size * skier.width;
-      return `<image href="${skier.src}" x="${-w * skier.footX}" y="${-w * skier.footY}" width="${w}" height="${w}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(1)})"/>`;
-    }
-
-    // Stands a skier on the line at x = at, tilted to the slope and never covering the line.
-    function skierOnLine(skier, size, points, at) {
-      const reach = size * skier.width * 0.24;
-      const near = points.filter((p) => Math.abs(p.x - at) <= reach);
-      if (!near.length) return "";
-      const mx = mean(near.map((p) => p.x)), my = mean(near.map((p) => p.y));
-      const spread = near.reduce((sum, p) => sum + (p.x - mx) ** 2, 0);
-      const fit = spread ? near.reduce((sum, p) => sum + (p.x - mx) * (p.y - my), 0) / spread : 0;
-      const slope = Math.max(-0.36, Math.min(0.36, fit)); // at most 20 degrees
-      const y = Math.min(...near.map((p) => p.y - slope * (p.x - at)));
-      return skierImage(skier, size, at, y - 1, Math.atan(slope) * 180 / Math.PI);
-    }
-
     function drawChart(plot, chart, view) {
       const W = plot.clientWidth, H = plot.clientHeight;
       if (!W || !H) return;
       const fs = Math.max(11, parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.6);
-      // The skiers need headroom above the line; a short chart goes without them.
-      const skier = chart.skiers && H > fs * 11 ? Math.min(fs * 4.6, H * 0.28) : 0;
-      const m = { r: Math.max(fs * 0.8, skier * 0.52), t: Math.max(fs * 1.3, skier * 0.85, has(chart.peak) ? fs * 2.6 : 0), b: fs * 1.7 };
+      const m = { r: fs * 0.8, t: has(chart.peak) ? fs * 2.6 : fs * 1.3, b: fs * 1.7 };
       const ph = H - m.t - m.b;
       if (ph < fs) return;
       const ticks = scaleFor(chart, Math.max(1, Math.min(3, Math.floor(ph / (fs * 2)))));
@@ -588,9 +561,7 @@
           if (base - top > 0.25) parts.push(`<path d="M${x0},${base} V${top + r} Q${x0},${top} ${x0 + r},${top} H${x1 - r} Q${x1},${top} ${x1},${top + r} V${base} Z" fill="var(--color-surface-highlight)" stroke="var(--series-1)" stroke-width="${Math.min(2, (x1 - x0) / 5)}"/>`);
         }
         if (!chart.bins.some((b) => b.value >= 0.005)) {
-          const size = Math.min(fs * 5, ph * 0.5), cx = (m.l + right) / 2;
-          parts.push(skierImage(SKIERS.child, size / SKIERS.child.width, cx, m.t + ph * 0.6),
-            `<text x="${cx}" y="${m.t + ph * 0.6 + fs * 1.6}" font-size="${fs * 1.1}" fill="var(--ink-2)" text-anchor="middle">None in the last ${view.name}</text>`);
+          parts.push(`<text x="${(m.l + right) / 2}" y="${m.t + ph / 2}" font-size="${fs * 1.1}" fill="var(--ink-2)" text-anchor="middle">None in the last ${view.name}</text>`);
         } else {
           // Only the wettest hour or day gets a number, under a raindrop.
           const most = chart.bins.reduce((a, b) => (b.value > a.value ? b : a));
@@ -626,14 +597,6 @@
           <line x1="${px}" x2="${px}" y1="${py}" y2="${py - pole}" stroke="var(--series-1)" stroke-width="2" stroke-linecap="round"/>
           <text x="${px + flip * (fs * 1.5 + half)}" y="${py - pole + fs * 0.8}" font-size="${fs}" font-weight="bold" fill="var(--ink)" text-anchor="middle"
             paint-order="stroke" stroke="var(--surface)" stroke-width="3">${chart.fmt(peak)}</text>`);
-      }
-
-      // The instructor stands at the latest reading, with a student following where the line is smooth enough.
-      if (skier) {
-        const points = chart.series[0].values.flatMap((v, i) => (has(v) ? [{ x: x(i), y: y(v) }] : []));
-        const now = points.at(-1).x, behind = now - skier * 0.95;
-        if (points[0].x < behind && chart.follower) parts.push(skierOnLine(SKIERS.child, skier, points, behind));
-        parts.push(skierOnLine(SKIERS.instructor, skier, points, now));
       }
 
       parts.push(`<line class="crosshair" y1="${m.t}" y2="${m.t + ph}" stroke="var(--ink-2)" visibility="hidden"/>`);
