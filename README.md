@@ -16,6 +16,9 @@ Live status boards for Summit at Snoqualmie, served by GitHub Pages from `main`:
 | `cameras.html` | `/trailliftstatus/cameras.html` | Not for signage: a map of the I-90 cams for choosing which ones `pass.html` shows |
 | `weather.html` | `/trailliftstatus/weather.html` | Snow Conditions: base depth, 24h snow and surface for each base area |
 | `station.html` | `/trailliftstatus/station.html` | Pigpen Weather Station: live readings from the Powderpigs Ambient Weather station (temperature with 24h high/low, wet bulb, wind, humidity, pressure trend, precipitation) and 24-hour history charts (always on for signage; in embeds, click a tile to open its chart); flags the station as offline after 30 minutes without a reading |
+| `snow.html` | `/trailliftstatus/snow.html` | Pigpen Snow Totals: depth on the snow stake, new snow over 24h / 48h / 7 days, season total, daily new snow for 30 days, latest stake photo |
+| `snow-settings.html` | `/trailliftstatus/snow-settings.html` | Not for signage: who gets snow stake emails, when the clearing reminder goes out, and this month's camera budget (needs the owner PIN) |
+| `snow-log.html` | `/trailliftstatus/snow-log.html` | Not for signage: the phone form where staff save a stake reading (needs the staff PIN) |
 
 The same pages run on the digital signage screens (Yodeck, portrait or landscape)
 and embed in the Knack app.
@@ -118,6 +121,41 @@ Without the KV namespace the page offers only the 24-hour charts.
 
 Wet bulb is calculated in the page from temperature and humidity.
 
+## Snow stake
+
+`snow.html` and `snow-log.html` use the same worker and KV namespace (setup step 6 in `worker/ambient.js`).
+Staff readings are the official numbers: measure, clear the whole board, save the depth.
+The daily total is the sum of what was measured, so a forgotten clearing needs the "I cleared the board" box unticked.
+
+Between staff readings, the worker can have Claude read the ruler from the stake camera. It fills gaps only:
+- **When:** every hour, day and night, when the National Weather Service expects half an inch or more at the pass
+  over the next 6 hours or so; otherwise 7 AM, 3 PM and the clearing reminder's hour. October through April, at 36°F or colder. If snow
+  fills the view, it waits 3 hours before looking again, or until staff save a reading. Settings: `DAILY_HOURS`,
+  `SNOW_LIKELY_IN`, `BURIED_WAIT_HOURS`, `CAMERA_MONTHS`, `SNOW_TEMP_F`.
+- **Mounds:** snow often piles up in front of the ruler. The reading is then the mark level with the top of the pile,
+  shown as "or deeper". It stops at `LENS_HEIGHT_IN` (10), about the lens's height above the board: a pile higher than
+  the lens looks deeper than it is. Snow that visibly meets the ruler is read all the way up to 15. A pile beside a bare ruler is usually left over from clearing, so it isn't read.
+- **Night:** the camera is infrared after dark and the ruler's marks vanish, but the snow line still shows. Claude
+  compares its height with `assets/stake-reference.jpg`, a daylight photo with the inches marked. **If the camera
+  or the stake moves, that photo has to be remade**, or readings will be wrong.
+- **Cost:** the worker adds up what each read cost and stops for the month before passing `MONTHLY_BUDGET_USD` ($20).
+  It then emails the people ticked for it on `snow-settings.html`, where the budget can be raised for that month only.
+  Prices are for Claude Opus 5.6 ($4 in / $20 out per million tokens, December 2026); update `PRICE_IN` and
+  `PRICE_OUT` if you set a more expensive `SNOW_MODEL`.
+- **Off switch:** delete the `ANTHROPIC_API_KEY` secret.
+
+At closing (9 PM unless changed on `snow-settings.html`), the worker emails the people ticked for the clearing reminder
+if the board has an inch or more of snow on it, the stake is covered, or snow is expected and there's no recent reading.
+It sends at most one a day, October through April, and none if staff have just cleared the board. Emails go through
+SendGrid (`SENDGRID_API_KEY`); without the key none are sent. The list is kept in KV, never in this repo.
+
+Brain V2 can manage all of this too. Its hub calls `POST /snow` and `POST /snow/settings` with the `BRAIN_KEY` secret in
+place of a PIN, and Brain decides who may save readings or change settings. Set `SNOW_LOG_URL` and `SNOW_SETTINGS_URL` to
+point the emails at Brain's pages.
+
+When the stake shows new snow in the last 24 hours, and the rain gauge reads zero for the day or it's 34°F or colder,
+the station's Precipitation tile shows the snow instead.
+
 ## Embedding in Wix (powderpigs.com)
 
 In the Wix editor: **Add (+) → Embed Code → Embed a Site**, paste a page URL with `?embed`
@@ -128,3 +166,5 @@ The station has two embeds:
 
 - `station.html?embed`: temperature, wind and precipitation as a thermometer, compass and rain gauge; click one to open its chart.
 - `station.html?embed&details`: all five charts, always showing, with totals under them, for 24 hours, 30 days or 12 months.
+
+The snow totals page embeds the same way: `snow.html?embed`.

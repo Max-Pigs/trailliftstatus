@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Snow stake settings</title>
+  <link rel="stylesheet" href="brand.css">
+  <script src="common.js"></script>
+  <style>
+    /* A phone form like snow-log.html. */
+    *, *::before, *::after { box-sizing: border-box; }
+    :root { color-scheme: light; }
+    body { max-width: 30rem; margin: 0 auto; padding: 1rem; font: 1rem/1.45 var(--font-family-body); color: var(--color-text-primary); background: var(--color-surface-page); }
+    h1 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; font: 700 1.5rem/1.2 var(--font-family-display); color: var(--color-text-brand); }
+    h1 .logo { width: 2.2rem; height: 2.2rem; }
+    form { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--color-border-default); border-radius: 1rem; background: var(--color-surface-card); }
+    label { font-weight: 600; }
+    input[type="number"], input[type="password"], input[type="email"], select { width: 100%; min-height: 3rem; padding: 0.5rem 0.8rem; border: 1px solid var(--color-border-strong); border-radius: 0.6rem; font: inherit; background: var(--color-surface-card); }
+    button { min-height: 3rem; border-radius: 0.6rem; border: 1px solid var(--color-action-primary); font: 700 1rem var(--font-family-body); color: var(--color-action-primary); background: var(--color-surface-card); cursor: pointer; }
+    button[type="submit"] { font-size: 1.1rem; color: var(--color-text-on-inverse); background: var(--color-action-primary); }
+    button:disabled { opacity: 0.6; }
+    :focus-visible { outline: 3px solid var(--color-surface-highlight); outline-offset: 2px; }
+    h2 { margin: 0.5rem 0 0; font-size: 1.1rem; color: var(--color-text-brand); }
+    p { margin: 0; }
+    .hint { font-size: 0.9rem; color: var(--color-text-secondary); }
+    #settings { display: grid; gap: 1rem; }
+    #settings[hidden] { display: none; }
+    .check { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; font-weight: 400; }
+    .check input { width: 1.4rem; height: 1.4rem; flex: none; }
+    .person { display: grid; gap: 0.2rem; padding: 0.8rem; border: 1px solid var(--color-border-default); border-radius: 0.6rem; }
+    .person button { justify-self: start; min-height: 2.5rem; padding: 0 0.8rem; border-color: var(--color-border-strong); }
+    #people { display: grid; gap: 0.8rem; }
+    #days { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; padding: 0; border: 0; }
+    #days legend { padding: 0; font-weight: 600; }
+    #result:empty { display: none; }
+    #result { margin: 0; padding: 0.7rem 0.9rem; border-radius: 0.6rem; font-weight: 600; background: var(--color-status-success-bg); color: var(--color-status-success); }
+    #result.bad { background: var(--color-status-danger-bg); color: var(--color-status-danger); }
+  </style>
+</head>
+<body>
+  <div class="page-head"><h1>Snow stake settings</h1></div>
+  <form id="form">
+    <div>
+      <label for="pin">Owner PIN</label>
+      <input id="pin" type="password" autocomplete="off" required>
+    </div>
+    <div id="settings" hidden>
+      <h2>Who gets emails</h2>
+      <div id="people"></div>
+      <button type="button" id="add">Add a person</button>
+
+      <h2>Clearing reminder</h2>
+      <p class="hint">Sent at closing, only when the board has an inch or more of snow, or snow is on the way and there's no recent reading. October through April.</p>
+      <div>
+        <label for="hour">Reminder time</label>
+        <select id="hour"></select>
+      </div>
+      <fieldset id="days"><legend>Days</legend></fieldset>
+
+      <h2>Camera budget</h2>
+      <div>
+        <label for="budget">Budget for <span id="month"></span>, in dollars</label>
+        <input id="budget" type="number" inputmode="decimal" min="1" max="100" step="any">
+        <p class="hint" id="spent"></p>
+      </div>
+    </div>
+    <button type="submit" id="submit">Open settings</button>
+    <button type="button" id="test" hidden>Send a test email to everyone on the list</button>
+    <p id="result" role="status"></p>
+  </form>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    let unsaved = false;
+
+    $("hour").innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 12}">${i || 12} PM</option>`).join("");
+    $("days").insertAdjacentHTML("beforeend", DAYS.map((d, i) => `<label class="check"><input type="checkbox" value="${i}"> ${d}</label>`).join(""));
+
+    function say(text, bad = false) {
+      $("result").textContent = text;
+      $("result").classList.toggle("bad", bad);
+    }
+
+    function addPerson({ email = "", reminder = true, budget = false } = {}) {
+      const row = document.createElement("div");
+      row.className = "person";
+      row.innerHTML = `<input type="email" required maxlength="254" aria-label="Email address" placeholder="Email address" autocomplete="off">
+        <label class="check"><input type="checkbox" name="reminder"> Clearing reminder</label>
+        <label class="check"><input type="checkbox" name="budget"> Camera budget ran out</label>
+        <button type="button">Remove</button>`;
+      row.querySelector("[type=email]").value = email;
+      row.querySelector("[name=reminder]").checked = reminder;
+      row.querySelector("[name=budget]").checked = budget;
+      row.querySelector("button").addEventListener("click", () => { row.remove(); unsaved = true; });
+      $("people").append(row);
+      return row;
+    }
+
+    function show(data) {
+      $("people").replaceChildren();
+      data.people.forEach(addPerson);
+      $("hour").value = data.remindHour;
+      $("days").querySelectorAll("input").forEach((box) => { box.checked = data.remindDays.includes(Number(box.value)); });
+      $("month").textContent = new Date(`${data.month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+      $("budget").value = data.budgetUsd;
+      $("budget").required = true;
+      $("spent").textContent = `$${data.spentUsd.toFixed(2)} spent so far. Next month goes back to the usual budget.`;
+      $("settings").hidden = $("test").hidden = false;
+      $("submit").textContent = "Save settings";
+      unsaved = false;
+    }
+
+    const read = () => ({
+      people: [...$("people").children].map((row) => ({
+        email: row.querySelector("[type=email]").value.trim(),
+        reminder: row.querySelector("[name=reminder]").checked,
+        budget: row.querySelector("[name=budget]").checked,
+      })),
+      remindHour: Number($("hour").value),
+      remindDays: [...$("days").querySelectorAll("input:checked")].map((box) => Number(box.value)),
+      budgetUsd: Number($("budget").value),
+    });
+
+    async function send(body) {
+      const res = await fetch(`${SNOW_URL}/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: $("pin").value.trim(), ...body }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `The server returned ${res.status}.`);
+      return data;
+    }
+
+    async function run(button, action) {
+      button.disabled = true;
+      try {
+        await action();
+      } catch (err) {
+        say(err instanceof TypeError ? "Couldn't reach the server. Check your signal and try again." : err.message, true);
+      }
+      button.disabled = false;
+    }
+
+    $("form").addEventListener("input", (e) => { if (e.target !== $("pin")) unsaved = true; });
+    $("add").addEventListener("click", () => { addPerson().querySelector("input").focus(); unsaved = true; });
+
+    $("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const saving = !$("settings").hidden;
+      run($("submit"), async () => {
+        const data = await send(saving ? { save: read() } : {});
+        show(data);
+        if (!data.emailOn) say(`${saving ? "Saved, but emails" : "Emails"} are off until the worker has a SENDGRID_API_KEY.`, true);
+        else say(saving ? "Saved." : "");
+      });
+    });
+
+    $("test").addEventListener("click", () => run($("test"), async () => {
+      if (unsaved) throw new Error("Save your changes first. The test goes to the saved list.");
+      const { people } = await send({ test: true });
+      say(`Test sent to ${people.length} ${people.length === 1 ? "person" : "people"}. Check spam if it doesn't arrive.`);
+    }));
+  </script>
+</body>
+</html>
