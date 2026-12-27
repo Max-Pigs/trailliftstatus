@@ -134,6 +134,10 @@ the station's Precipitation tile shows the snow instead.
 The station's embeds also chart total snowfall, adding up each day's new snow since the season's first reading. That
 chart always covers the whole season, whichever range the other charts show. Without snow totals, it isn't there.
 
+Beside our stake it draws the Northwest Avalanche Center's stations at Snoqualmie Pass and Alpental, once Brain sends
+them (`stations`). Brain reads those every hour. Where our stake couldn't be read, Brain counts the pass station's snow in
+our total and marks the day (`daily.station`), and the chart says so.
+
 ## Embedding in Wix (powderpigs.com)
 
 In the Wix editor: **Add (+) → Embed Code → Embed a Site**, paste a page URL with `?embed`
