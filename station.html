@@ -698,7 +698,7 @@
         return [{ name: chart.title, text: b ? chart.fmt(b.value) : "–" }];
       }
       const values = chart.series.map((s) => ({ name: s.name, color: s.color, text: has(s.values[i]) ? chart.fmt(s.values[i]) : "–" }));
-      return chart.added ? [...values, { name: chart.series.length > 1 ? "New at our stake that day" : "New that day", text: has(chart.added[i]) ? chart.fmt(chart.added[i]) + (chart.filled[i] ? ", from the pass station" : "") : "No reading" }] : values;
+      return chart.added ? [...values, { name: chart.series.length > 1 ? "New at our stake that day" : "New that day", text: has(chart.added[i]) ? chart.fmt(chart.added[i]) + (chart.filled[i] ? ", pass station included" : "") : "No reading" }] : values;
     }
 
     function hideHover(panel) {
