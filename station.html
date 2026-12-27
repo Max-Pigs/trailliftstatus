@@ -528,13 +528,14 @@
       if (!date?.length || !has(snow.seasonIn)) return null;
       const dayMs = 864e5;
       const utcDay = (d) => Date.parse(`${d}T00:00:00Z`);
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+      const dayOf = (t) => utcDay(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(t));
       const first = utcDay(date[0]) - dayMs; // starts from nothing, the day before the first reading
-      const n = Math.max(2, Math.round((utcDay(today) - first) / dayMs) + 1);
+      const n = Math.max(2, Math.round((dayOf(Date.now()) - first) / dayMs) + 1);
       // Days are rounded one by one, so their sum can be a little off the season's own total.
-      const adding = (each, season) => {
+      // A line stops at its last reading, so a station that has gone quiet doesn't look like a dry spell.
+      const adding = (each, season, last = n - 1) => {
         let sum = 0;
-        return each.map((v, i) => i === n - 1 ? season : Math.min(sum += v ?? 0, season));
+        return each.map((v, i) => i > last ? null : i === last ? season : Math.min(sum += v ?? 0, season));
       };
       const perDay = (daily, key) => {
         const each = Array(n).fill(null);
@@ -544,7 +545,7 @@
       const added = perDay(snow.daily, "newIn");
       const filled = snow.daily.station ? perDay(snow.daily, "station") : [];
       // The Northwest Avalanche Center's stations nearby, which Brain counts from the same day as ours.
-      const nearby = (snow.stations ?? []).map((s, k) => ({ name: escapeHtml(s.name), short: `${escapeHtml(s.name)} ${snowInches(s.seasonIn)}`, values: adding(perDay(s.daily, "newIn"), s.seasonIn), color: k ? "var(--series-3)" : "var(--series-2)" }));
+      const nearby = (snow.stations ?? []).map((s, k) => ({ name: escapeHtml(s.name), short: `${escapeHtml(s.name)} ${snowInches(s.seasonIn)}`, values: adding(perDay(s.daily, "newIn"), s.seasonIn, Math.min(n - 1, Math.round((dayOf(s.latestAt) - first) / dayMs))), color: k ? "var(--series-3)" : "var(--series-2)" }));
       const utc = (i, opts) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(first + i * dayMs);
       const marks = [];
       for (let i = 0; i < n; i++) {
