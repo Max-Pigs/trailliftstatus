@@ -131,6 +131,9 @@ is set, `snow.html` says it couldn't load and the station page keeps showing rai
 When the stake shows new snow in the last 24 hours, and the rain gauge reads zero for the day or it's 34°F or colder,
 the station's Precipitation tile shows the snow instead.
 
+The station's embeds also chart total snowfall, adding up each day's new snow since the season's first reading. That
+chart always covers the whole season, whichever range the other charts show. Without snow totals, it isn't there.
+
 ## Embedding in Wix (powderpigs.com)
 
 In the Wix editor: **Add (+) → Embed Code → Embed a Site**, paste a page URL with `?embed`
@@ -139,7 +142,7 @@ to fit. Wix doesn't run the Knack resize script, so set the height by hand with 
 
 The station has two embeds:
 
-- `station.html?embed`: temperature, wind and precipitation as a thermometer, compass and rain gauge; click one to open its chart.
-- `station.html?embed&details`: all five charts, always showing, with totals under them, for 24 hours, 30 days or 12 months.
+- `station.html?embed`: temperature, wind and precipitation as a thermometer, compass and rain gauge; click one to open its chart. The precipitation chart has buttons to switch to the season's total snowfall.
+- `station.html?embed&details`: all the charts, always showing, with totals under them, for 24 hours, 30 days or 12 months, plus the season's total snowfall.
 
 The snow totals page embeds the same way: `snow.html?embed`.
