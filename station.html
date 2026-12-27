@@ -128,7 +128,6 @@
     }
     .tip .sw { display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.4em; border-radius: 2px; }
     details.table-view { font-size: 13px; max-height: 260px; overflow: auto; }
-    html:not(.embed) details.table-view { display: none; }
     .table-view table { border-collapse: collapse; margin-top: 0.5em; }
     .table-view th, .table-view td { padding: 2px 8px; border-bottom: 1px solid var(--grid-strong); text-align: right; white-space: nowrap; }
 
@@ -721,12 +720,11 @@
       tip.style.top = `${Math.max(0, Math.min(top + 16, box.height - tip.offsetHeight))}px`;
     }
 
-    // Accessible tables, one for each time axis (hidden on signage).
-    const renderTables = () => [...new Set(shown.map(viewOf))].map(renderTable).join("");
-
-    function renderTable(view, n) {
-      const cells = (i) => shown.filter((c) => viewOf(c) === view).flatMap((c) => valuesAt(c, i));
-      return `<details class="table-view"><summary>${n ? "Total snowfall table" : "Table view"}</summary><table>
+    // Accessible table of the open tile's chart. The details embed and signage don't have one.
+    function renderTable() {
+      const [chart] = shown, view = viewOf(chart);
+      const cells = (i) => valuesAt(chart, i);
+      return `<details class="table-view"><summary>Table view</summary><table>
         <tr><th>Time</th>${cells(0).map((r) => `<th>${r.name}</th>`).join("")}</tr>
         ${view.rows.map((i) => `<tr><th>${view.label(i)}</th>${cells(i).map((r) => `<td>${r.text}</td>`).join("")}</tr>`).join("")}
       </table></details>`;
@@ -786,7 +784,7 @@
       const block = Object.assign(document.createElement("div"), { className: "charts" });
       const canSwitch = EMBED && !DETAILS && openTile === "rain" && snowChart && usable.length > 0;
       // The season's chart has only the one range.
-      block.innerHTML = EMBED ? (canSwitch ? renderSwitch() : "") + (showSnow ? "" : renderRanges()) + renderCharts() + (DETAILS ? renderTotals() : "") + renderTables() : renderCharts();
+      block.innerHTML = EMBED ? (canSwitch ? renderSwitch() : "") + (showSnow ? "" : renderRanges()) + renderCharts() + (DETAILS ? renderTotals() : renderTable()) : renderCharts();
       if (DETAILS) el.append(block);
       else {
         const tiles = [...el.querySelectorAll(".reading")];
