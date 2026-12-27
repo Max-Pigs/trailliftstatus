@@ -12,6 +12,7 @@
       position: relative;
       --series-1: var(--color-base-brand-navy);
       --series-2: var(--color-base-brand-red);
+      --series-3: var(--color-base-brand-light-blue);
       --ink: var(--color-text-primary); --ink-2: var(--color-text-secondary); --ink-3: var(--color-base-neutral-600);
       --grid: var(--color-surface-subtle); --grid-strong: var(--color-border-default); --surface: var(--color-surface-card);
     }
@@ -523,27 +524,37 @@
     // The stake is read a few times a day, so there is nothing finer to draw for shorter ranges. The chart
     // carries its own view, because its time axis isn't the one the other charts share.
     function buildSnowChart(snow) {
-      const { date, newIn } = snow?.daily ?? {};
+      const { date } = snow?.daily ?? {};
       if (!date?.length || !has(snow.seasonIn)) return null;
       const dayMs = 864e5;
       const utcDay = (d) => Date.parse(`${d}T00:00:00Z`);
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+      const dayOf = (t) => utcDay(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(t));
       const first = utcDay(date[0]) - dayMs; // starts from nothing, the day before the first reading
-      const n = Math.max(2, Math.round((utcDay(today) - first) / dayMs) + 1);
-      const added = Array(n).fill(null);
-      date.forEach((d, k) => { const i = Math.round((utcDay(d) - first) / dayMs); if (i < n) added[i] = newIn[k]; });
+      const n = Math.max(2, Math.round((dayOf(Date.now()) - first) / dayMs) + 1);
       // Days are rounded one by one, so their sum can be a little off the season's own total.
-      let sum = 0;
-      const totals = added.map((v) => Math.min(sum += v ?? 0, snow.seasonIn));
-      totals[n - 1] = snow.seasonIn;
+      // A line stops at its last reading, so a station that has gone quiet doesn't look like a dry spell.
+      const adding = (each, season, last = n - 1) => {
+        let sum = 0;
+        return each.map((v, i) => i > last ? null : i === last ? season : Math.min(sum += v ?? 0, season));
+      };
+      const perDay = (daily, key) => {
+        const each = Array(n).fill(null);
+        daily.date.forEach((d, k) => { const i = Math.round((utcDay(d) - first) / dayMs); if (i >= 0 && i < n) each[i] = daily[key][k]; });
+        return each;
+      };
+      const added = perDay(snow.daily, "newIn");
+      const filled = snow.daily.station ? perDay(snow.daily, "station") : [];
+      // The Northwest Avalanche Center's stations nearby, which Brain counts from the same day as ours.
+      const nearby = (snow.stations ?? []).map((s, k) => ({ name: escapeHtml(s.name), short: `${escapeHtml(s.name)} ${snowInches(s.seasonIn)}`, values: adding(perDay(s.daily, "newIn"), s.seasonIn, Math.min(n - 1, Math.round((dayOf(s.latestAt) - first) / dayMs))), color: k ? "var(--series-3)" : "var(--series-2)" }));
       const utc = (i, opts) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(first + i * dayMs);
       const marks = [];
       for (let i = 0; i < n; i++) {
         if (n > 62 ? utc(i, { day: "numeric" }) === "1" : (n - 1 - i) % 7 === 0) marks.push({ i, text: utc(i, n > 62 ? { month: "short" } : { month: "short", day: "numeric" }) });
       }
-      return { key: "snow", title: "Total snowfall", unit: "in, this season", fmt: snowInches, min: 0, minSpan: 4, labelLast: true, added,
+      return { key: "snow", title: "Total snowfall", unit: "in, this season", fmt: snowInches, min: 0, minSpan: 4, labelLast: !nearby.length, firstOnTop: true, added, filled,
+        note: nearby.length ? `Other stations: Northwest Avalanche Center.${filled.some(Boolean) ? " Snow our stake missed is from the pass station." : ""}` : "",
         since: utc(1, { month: "short", day: "numeric" }), total: snow.seasonIn,
-        series: [{ name: "Total snowfall", values: totals, color: "var(--series-1)" }],
+        series: [{ name: nearby.length ? "Our stake" : "Total snowfall", short: `Our stake ${snowInches(snow.seasonIn)}`, values: adding(added, snow.seasonIn), color: "var(--series-1)" }, ...nearby],
         view: { name: "season", n, maxGap: 1, marks, rows: Array.from({ length: n }, (_, i) => i).slice(1),
           label: (i) => utc(i, { month: "short", day: "numeric", year: "numeric" }) } };
     }
@@ -637,7 +648,7 @@
             <text x="${bx + fs * 0.4}" y="${by}" font-size="${fs}" font-weight="bold" fill="var(--ink)" text-anchor="middle" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${text}</text>`);
         }
       } else {
-        for (const s of chart.series) {
+        for (const s of chart.firstOnTop ? [...chart.series].reverse() : chart.series) {
           let d = "", last = -Infinity;
           s.values.forEach((v, i) => {
             if (!has(v)) return;
@@ -688,7 +699,7 @@
         return [{ name: chart.title, text: b ? chart.fmt(b.value) : "–" }];
       }
       const values = chart.series.map((s) => ({ name: s.name, color: s.color, text: has(s.values[i]) ? chart.fmt(s.values[i]) : "–" }));
-      return chart.added ? [...values, { name: "New that day", text: has(chart.added[i]) ? chart.fmt(chart.added[i]) : "No reading" }] : values;
+      return chart.added ? [...values, { name: chart.series.length > 1 ? "New at our stake that day" : "New that day", text: has(chart.added[i]) ? chart.fmt(chart.added[i]) + (chart.filled[i] ? ", pass station included" : "") : "No reading" }] : values;
     }
 
     function hideHover(panel) {
@@ -736,6 +747,7 @@
           ${c.series?.length > 1 ? c.series.map((s) => `<span class="legend-key"><i style="background:${s.color}"></i>${s.short ?? s.name}</span>`).join("") : ""}
         </div>
         <div class="plot"></div>
+        ${c.note ? `<p class="coverage">${c.note}</p>` : ""}
       </div>`).join("");
 
     // The precipitation tile's chart can show rain or the season's snow.
