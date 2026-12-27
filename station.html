@@ -160,7 +160,19 @@
     const DETAILS = EMBED && new URLSearchParams(location.search).has("details");
     if (DETAILS) document.documentElement.classList.add("details");
 
-    const fetchStation = () => fetchJson(AMBIENT_WORKER_URL);
+    // Snow is extra: without it, the station still shows.
+    async function fetchStation() {
+      const [station, snow] = await Promise.all([
+        fetchJson(AMBIENT_WORKER_URL),
+        fetchSnow().catch((err) => { console.warn("Snow readings:", err.message); return null; }),
+      ]);
+      return { ...station, snow };
+    }
+
+    // The precipitation tile shows new snow instead of rain when there's no rain today, or when it's
+    // cold enough that what's in the gauge is melting snow.
+    const SNOW_TILE_F = 34;
+    const showsSnow = (s) => s.snow?.last24In > 0 && (s.rainTodayIn === 0 || (has(s.temperatureF) && s.temperatureF <= SNOW_TILE_F));
 
     const has = (x) => x != null;
     const round = (x, digits = 0) => Number(x).toFixed(digits);
@@ -228,7 +240,14 @@
         </div>`);
       }
 
-      if (has(s.rainTodayIn)) {
+      if (showsSnow(s)) {
+        tiles.push(`<div data-tile="rain" class="reading">
+          <h3>New snow</h3>
+          <div class="big">${snowInches(s.snow.last24In)} <small>24 hours</small></div>
+          <p>48 hours ${snowInches(s.snow.last48In)}</p>
+          <p class="sub">7 days ${snowInches(s.snow.last7dIn)}</p>
+        </div>`);
+      } else if (has(s.rainTodayIn)) {
         const rate = s.rainRateInHr ?? s.rainHourIn; // rainHourIn: older copies of the worker
         tiles.push(`<div data-tile="rain" class="reading">
           <h3>Precipitation</h3>
@@ -305,6 +324,17 @@
       </svg>`;
     }
 
+    function snowStake(depth) {
+      const top = Math.ceil((depth + 2) / 6) * 6; // leaves the top of the stake showing
+      const y = (v) => 118 - (v / top) * 104;
+      const ticks = Array.from({ length: 7 }, (_, i) => `<line class="g-line" x1="${i % 3 ? 19 : 15}" x2="24" y1="${y(i * top / 6)}" y2="${y(i * top / 6)}"/>
+        ${i % 3 ? "" : `<text class="g-text" x="48" y="${y(i * top / 6) + 3.5}">${i * top / 6}"</text>`}`).join("");
+      return `<svg viewBox="0 0 74 128" aria-hidden="true">
+        <rect class="g-back" x="10" y="6" width="14" height="114" rx="2"/>${ticks}
+        <path class="g-cold" fill-opacity="0.75" d="M0 ${y(depth) + 2}Q21 ${y(depth) - 3} 42 ${y(depth) + 1}V120H0Z"/>
+      </svg>`;
+    }
+
     function renderInstruments(s) {
       const h = s.history;
       const tiles = [];
@@ -327,7 +357,13 @@
           ${lines([from, gusts].filter(Boolean).join(" · "), has(s.maxGustTodayMph) ? `Top gust today ${round(s.maxGustTodayMph)} mph` : "")}
         </div>`);
       }
-      if (has(s.rainTodayIn)) {
+      if (showsSnow(s)) {
+        tiles.push(`<div data-tile="rain" class="reading">
+          <h3>New snow</h3>
+          <div class="instrument">${snowStake(s.snow.last24In)}<div class="big long">${snowInches(s.snow.last24In)}<small>24 hours</small></div></div>
+          ${lines(`48 hours ${snowInches(s.snow.last48In)} · 7 days ${snowInches(s.snow.last7dIn)}`, `Snow stake, ${escapeHtml(formatTime(s.snow.depthAt))}`)}
+        </div>`);
+      } else if (has(s.rainTodayIn)) {
         tiles.push(`<div data-tile="rain" class="reading">
           <h3>Precipitation</h3>
           <div class="instrument">${rainGauge(s.rainTodayIn)}<div class="big long">${inches(s.rainTodayIn)}<small>today</small></div></div>

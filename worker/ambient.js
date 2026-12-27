@@ -1,4 +1,5 @@
-// Cloudflare Worker: current readings from the Powderpigs Ambient Weather station, for station.html.
+// Cloudflare Worker: readings from the Powderpigs Ambient Weather station, for station.html, and
+// Brain V2's snow stake totals, for snow.html.
 //
 // Ambient's API needs two keys in the URL, which can't go in a public page, so this
 // worker calls it server-side and returns a small JSON the page can read.
@@ -17,6 +18,8 @@
 //      variable name HISTORY. Then Settings -> Trigger Events -> Add -> Cron Trigger,
 //      schedule */5 * * * *. Past days fill in a few at a time; a full year takes about 10 hours.
 //   5. Check AMBIENT_WORKER_URL in common.js matches the worker's URL.
+//   6. For snow.html: Settings -> Variables and Secrets -> Add, type Text: BRAIN_SNOW_URL, the address of
+//      Brain V2's public snow totals. Brain holds the readings; this worker only passes them on.
 // To update: open the worker -> Edit code, paste this file over it, Deploy.
 //
 // Response (cached 5 minutes):
@@ -33,6 +36,9 @@
 // year. Highs, lows, top gust and rain total; the rest are averages. null without KV.
 // Any reading the station doesn't have is null. history is null when that call fails;
 // the current readings still return.
+//
+// GET /snow (cached 5 minutes): the snow stake totals from Brain V2, unchanged. If Brain doesn't answer, the
+// last totals are sent instead, for up to a day; depthAt says how old the newest reading is.
 
 const CACHE_SECONDS = 300;
 const API = "https://rt.ambientweather.net/v1";
@@ -206,10 +212,43 @@ async function findDevice(env, keys) {
   return device;
 }
 
+const SNOW_KEPT_SECONDS = 86400;
+const SNOW_TIMEOUT_MS = 10_000;
+
+async function handleSnow(request, env, ctx) {
+  const cache = caches.default;
+  const freshKey = new Request(new URL("/snow-v1", request.url).toString());
+  const keptKey = new Request(new URL("/snow-kept-v1", request.url).toString());
+  const cached = await cache.match(freshKey);
+  if (cached) return cached;
+  const send = (text, seconds) => new Response(text, {
+    headers: { "Content-Type": "application/json", ...CORS, "Cache-Control": `public, max-age=${seconds}` },
+  });
+  try {
+    const url = env.BRAIN_SNOW_URL?.trim();
+    if (!url) throw new Error("BRAIN_SNOW_URL is not set");
+    const res = await fetch(url, { signal: AbortSignal.timeout(SNOW_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`Brain returned ${res.status}`);
+    const text = await res.text();
+    if (!("last24In" in JSON.parse(text))) throw new Error("Brain's answer has no snow totals");
+    ctx.waitUntil(Promise.all([
+      cache.put(freshKey, send(text, CACHE_SECONDS)),
+      cache.put(keptKey, send(text, SNOW_KEPT_SECONDS)),
+    ]));
+    return send(text, CACHE_SECONDS);
+  } catch (err) {
+    console.error("Snow:", err);
+    const kept = await cache.match(keptKey);
+    // Kept for a minute only, so pages catch up soon after Brain is back.
+    return kept ? send(await kept.text(), 60) : json({ error: "Snow readings aren't available right now." }, 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+    if (new URL(request.url).pathname === "/snow") return handleSnow(request, env, ctx);
     if (!env.AMBIENT_API_KEY || !env.AMBIENT_APPLICATION_KEY) {
       return json({ error: "AMBIENT_API_KEY and AMBIENT_APPLICATION_KEY secrets are not set" }, 500);
     }

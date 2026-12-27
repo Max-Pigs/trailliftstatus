@@ -6,6 +6,9 @@ const API_URL = "https://snoq.max-4f5.workers.dev/";
 const WSDOT_WORKER_URL = "https://wsdot.max-4f5.workers.dev/";
 // Powderpigs Ambient Weather station via worker/ambient.js (holds the API keys).
 const AMBIENT_WORKER_URL = "https://ambient.max-4f5.workers.dev/";
+// Snow stake totals from Brain V2, through the same worker, and the camera that looks at the stake.
+const SNOW_URL = `${AMBIENT_WORKER_URL}snow`;
+const STAKE_PHOTO_URL = "https://webcam.io/webcams/zoZy2P/latest.jpg";
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 // ?embed switches to the embed styles in common.css. Inside an iframe, the page
@@ -101,6 +104,16 @@ async function fetchJson(url) {
   if (data?.error) throw new Error(`API error: ${data.error}`);
   return data;
 }
+
+// A worker without the snow update answers /snow with the station's readings instead.
+async function fetchSnow() {
+  const snow = await fetchJson(SNOW_URL);
+  if (!("last24In" in snow)) throw new Error("The worker doesn't have the snow update yet.");
+  return snow;
+}
+
+// 4 -> 4", 4.5 -> 4.5"
+const snowInches = (x) => `${Number(x)}"`;
 
 const fetchResort = () => fetchJson(API_URL);
 

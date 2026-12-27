@@ -16,6 +16,7 @@ Live status boards for Summit at Snoqualmie, served by GitHub Pages from `main`:
 | `cameras.html` | `/trailliftstatus/cameras.html` | Not for signage: a map of the I-90 cams for choosing which ones `pass.html` shows |
 | `weather.html` | `/trailliftstatus/weather.html` | Snow Conditions: base depth, 24h snow and surface for each base area |
 | `station.html` | `/trailliftstatus/station.html` | Pigpen Weather Station: live readings from the Powderpigs Ambient Weather station (temperature with 24h high/low, wet bulb, wind, humidity, pressure trend, precipitation) and 24-hour history charts (always on for signage; in embeds, click a tile to open its chart); flags the station as offline after 30 minutes without a reading |
+| `snow.html` | `/trailliftstatus/snow.html` | Pigpen Snow Totals: depth on the snow stake, new snow over 24h / 48h / 7 days, season total, daily new snow for 30 days, latest stake photo |
 
 The same pages run on the digital signage screens (Yodeck, portrait or landscape)
 and embed in the Knack app.
@@ -118,6 +119,18 @@ Without the KV namespace the page offers only the 24-hour charts.
 
 Wet bulb is calculated in the page from temperature and humidity.
 
+## Snow stake
+
+Brain V2 (the Powderpigs staff app) holds the snow stake readings. Staff enter them there, and Brain also reads the
+stake camera, sends the clearing reminder and keeps the settings. This repo only shows the totals: `worker/ambient.js`
+fetches them from Brain's public address (its `BRAIN_SNOW_URL` setting, setup step 6) and `snow.html` draws them.
+
+If Brain doesn't answer, the worker sends the last totals it has for up to a day. After that, or before `BRAIN_SNOW_URL`
+is set, `snow.html` says it couldn't load and the station page keeps showing rain.
+
+When the stake shows new snow in the last 24 hours, and the rain gauge reads zero for the day or it's 34°F or colder,
+the station's Precipitation tile shows the snow instead.
+
 ## Embedding in Wix (powderpigs.com)
 
 In the Wix editor: **Add (+) → Embed Code → Embed a Site**, paste a page URL with `?embed`
@@ -128,3 +141,5 @@ The station has two embeds:
 
 - `station.html?embed`: temperature, wind and precipitation as a thermometer, compass and rain gauge; click one to open its chart.
 - `station.html?embed&details`: all five charts, always showing, with totals under them, for 24 hours, 30 days or 12 months.
+
+The snow totals page embeds the same way: `snow.html?embed`.

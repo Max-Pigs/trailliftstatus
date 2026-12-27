@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pigpen snow totals</title>
+  <link rel="stylesheet" href="common.css">
+  <script src="common.js"></script>
+  <style>
+    html #snow.panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr); grid-auto-rows: auto; gap: 0.8rem; }
+    html:not(.embed) #snow.panel { grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); }
+    .message { grid-column: 1 / -1; }
+    .card { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0.9rem 1rem; border: 1px solid var(--color-border-default); border-radius: 1rem; background: var(--color-surface-card); }
+    .card h2 { margin: 0; font-size: 1.05rem; color: var(--color-text-brand); }
+    .card p { margin: 0; font-size: 0.85rem; color: var(--color-text-secondary); }
+
+    .stake-draw { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 0; margin: 0.4rem 0; }
+    .stake-draw svg { height: 12rem; width: auto; flex: none; font-family: var(--font-family-body); }
+    html:not(.embed) .stake-draw { flex: none; }
+    html:not(.embed) .stake-draw svg { height: 7.5rem; }
+    html:not(.embed) .card { justify-content: space-between; }
+    .stake-draw .big { font-size: 3rem; font-weight: 700; line-height: 1; color: var(--color-text-brand); }
+    .stake-draw .big small { display: block; margin-top: 0.3rem; font-size: 0.9rem; font-weight: 600; }
+    .board { fill: var(--color-surface-selected); stroke: var(--color-text-brand); stroke-width: 1.5; }
+    .tick { stroke: var(--color-text-brand); }
+    .stake-draw text, .plot text { fill: var(--color-text-secondary); }
+    .stake-draw text { font-size: 12px; }
+    .snow-fill { fill: var(--color-surface-highlight); stroke: var(--color-text-brand); stroke-width: 1.5; }
+
+    .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin: 0; }
+    .totals > div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 0.7rem 0.9rem; border-radius: 1rem; background: var(--color-surface-selected); }
+    .totals > .lead { background: var(--color-surface-night); }
+    .totals > .lead :is(dt, dd, dd.value) { color: var(--color-text-on-inverse); }
+    .totals dt { font-size: 0.9rem; font-weight: bold; color: var(--color-text-secondary); }
+    .totals dd { margin: 0; font-size: 0.8rem; color: var(--color-text-secondary); }
+    .totals dd.value { font-size: 2.1rem; font-weight: bold; line-height: 1.15; color: var(--color-text-brand); }
+
+    .photo { padding: 0; overflow: hidden; border-radius: 1rem; border: 1px solid var(--color-border-default); display: block; min-height: 0; }
+    .photo img { display: block; width: 100%; height: 100%; min-height: 0; aspect-ratio: 4 / 3; object-fit: cover; object-position: right center; }
+    html:not(.embed) .photo img { aspect-ratio: auto; }
+
+    .daily { grid-column: 1 / -1; }
+    .key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
+    .key span { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.8rem; color: var(--color-text-secondary); }
+    .key i { width: 0.9em; height: 0.9em; border: 1.5px solid var(--color-text-brand); border-radius: 2px; background: var(--color-surface-highlight); }
+    .key i.est { border-style: dashed; background: var(--color-surface-selected); }
+    .plot { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    html.embed .plot { flex: none; height: 200px; }
+    .plot svg { position: absolute; inset: 0; display: block; }
+    .bar { fill: var(--color-surface-highlight); stroke: var(--color-text-brand); stroke-width: 1.5; }
+    .bar.est { fill: var(--color-surface-selected); stroke-dasharray: 4 3; }
+    .grid { stroke: var(--color-surface-subtle); }
+    .axis { stroke: var(--color-border-default); }
+    .plot text.peak { font-weight: bold; fill: var(--color-text-brand); }
+    .tip { position: absolute; display: none; pointer-events: none; padding: 0.4em 0.6em; border: 1px solid var(--color-border-default); border-radius: 0.4rem; background: var(--color-surface-card); font-size: 13px; white-space: nowrap; }
+    details { font-size: 13px; }
+    html:not(.embed) details { display: none; }
+    details table { border-collapse: collapse; margin-top: 0.5em; }
+    details :is(th, td) { padding: 2px 10px 2px 0; border-bottom: 1px solid var(--color-border-default); text-align: left; }
+    .banner.stake-note { background: var(--color-status-warning-bg); color: var(--color-status-warning); font-size: 1rem; }
+
+    @media (max-width: 760px) {
+      html.embed #snow.panel { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (orientation: portrait) {
+      html:not(.embed) #snow.panel { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); }
+      html:not(.embed) .photo { grid-column: 1 / -1; }
+      html:not(.embed) .totals dd.value { font-size: 1.7rem; }
+      html:not(.embed) .totals > div { padding: 0.5rem 0.6rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-head">
+    <h1>Pigpen snow totals</h1>
+    <div class="page-status"></div>
+  </header>
+
+  <div id="snow" class="panel">Loading snow totals...</div>
+
+  <footer class="page-foot">
+    <span>Powderpigs snow stake</span>
+    <span class="updated"></span>
+  </footer>
+
+  <script>
+    const TZ = "America/Los_Angeles";
+    const DAYS_SHOWN = 30;
+    const RULER_IN = 15;
+
+    const day = (date, options) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
+    const longDay = (date) => day(date, { weekday: "short", month: "short", day: "numeric" });
+    const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+    const when = (t) => escapeHtml(formatTime(t));
+
+    // Snow against the painted ruler. The ruler grows past 15" when staff measure deeper.
+    function drawStake(depth) {
+      const top = Math.max(RULER_IN, Math.ceil(depth / 5) * 5);
+      const y = (v) => 184 - (v / top) * 170;
+      const ticks = Array.from({ length: top + 1 }, (_, i) => `<line class="tick" x1="${i % 5 ? 58 : 50}" x2="70" y1="${y(i)}" y2="${y(i)}"/>${i % 5 ? "" : `<text x="76" y="${y(i) + 4}">${i}"</text>`}`).join("");
+      const s = y(depth);
+      return `<svg viewBox="0 0 104 200" aria-hidden="true">
+        <rect class="board" x="36" y="6" width="34" height="184" rx="3"/>${ticks}
+        ${depth > 0 ? `<path class="snow-fill" d="M4 194V${s + 3}Q30 ${s - 4} 60 ${s}T98 ${s + 2}V194Z" fill-opacity="0.85"/>` : `<line class="tick" x1="4" x2="98" y1="194" y2="194" stroke-width="2"/>`}
+      </svg>`;
+    }
+
+    // What the stake card shows: the depth measured at the newest reading, even if the board was then cleared.
+    function stakeCard(d) {
+      const staff = d.depthSource === "staff" ? d.staff[0] : null;
+      const depth = staff ? staff.depthIn : d.depthIn;
+      const notes = staff
+        ? [`Measured ${when(d.depthAt)}${staff.cleared ? ", then the board was cleared" : ""}`]
+        : [`Read from the camera ${when(d.depthAt)}`];
+      if (d.atLeast) notes.push("Snow is mounded over the ruler, so this is a minimum");
+      if (!staff && d.since?.newIn != null) notes.push(`${snowInches(d.since.newIn)} new since ${d.since.cleared ? "the board was cleared" : "staff measured"} ${when(d.since.at)}`);
+      return `<section class="card">
+        <h2>On the stake</h2>
+        <div class="stake-draw">${drawStake(depth)}<div class="big">${snowInches(depth)}<small>${d.atLeast ? "or deeper" : "deep"}</small></div></div>
+        ${notes.map((n) => `<p>${n}</p>`).join("")}
+      </section>`;
+    }
+
+    function totals(d) {
+      const tile = (label, value, note, lead) => `<div${lead ? ` class="lead"` : ""}><dt>${label}</dt><dd class="value">${value == null ? "–" : snowInches(value)}</dd>${note ? `<dd>${note}</dd>` : ""}</div>`;
+      const stale = d.last24In == null ? "No recent reading" : "";
+      return `<dl class="totals">
+        ${tile("24 hours", d.last24In, stale, true)}
+        ${tile("48 hours", d.last48In, stale)}
+        ${tile("7 days", d.last7dIn, stale)}
+        ${tile("Season", d.seasonIn, d.seasonFrom ? `Since ${escapeHtml(formatTime(d.seasonFrom).split(",")[0])}` : "")}
+      </dl>`;
+    }
+
+    const photo = () => {
+      const img = `<img src="${STAKE_PHOTO_URL}?t=${Math.floor(Date.now() / REFRESH_INTERVAL_MS)}" alt="Latest photo of the snow stake">`;
+      return EMBED ? `<a class="photo" href="https://webcam.io/webcams/zoZy2P" target="_blank" rel="noopener">${img}</a>` : `<div class="photo">${img}</div>`;
+    };
+
+    // The last 30 days, one slot each. A day without a reading has no value.
+    function lastDays(daily) {
+      const end = Date.parse(`${today()}T12:00:00Z`);
+      return Array.from({ length: DAYS_SHOWN }, (_, i) => {
+        const date = new Date(end - (DAYS_SHOWN - 1 - i) * 864e5).toISOString().slice(0, 10);
+        const k = daily.date.indexOf(date);
+        return { date, value: k < 0 ? null : daily.newIn[k], est: k >= 0 && daily.camera[k] };
+      });
+    }
+
+    let days = [], plotLeft = 0;
+    const describe = (x) => `${longDay(x.date)}: ${x.value == null ? "no reading" : `${snowInches(x.value)}${x.est ? " (camera estimate)" : ""}`}`;
+
+    function drawDaily() {
+      const plot = document.querySelector("#snow .plot");
+      const w = plot?.clientWidth, h = plot?.clientHeight;
+      if (!w || !h) return;
+      const font = EMBED ? 11 : Math.max(11, parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.65);
+      const left = plotLeft = font * 2.8, bottom = font * 2, topPad = font * 2;
+      const max = Math.max(...days.map((x) => x.value ?? 0));
+      const step = [1, 2, 5, 10, 20].find((s) => max / s <= 4) ?? 25;
+      const top = Math.max(step * 2, Math.ceil(max / step) * step);
+      const y = (v) => h - bottom - (v / top) * (h - bottom - topPad);
+      const slot = (w - left) / days.length;
+      const lines = [];
+      for (let v = 0; v <= top; v += step) lines.push(`<line class="${v ? "grid" : "axis"}" x1="${left}" x2="${w}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + font * 0.35}" text-anchor="end">${v}"</text>`);
+      const every = slot * 3 < font * 4.5 ? 7 : 3;
+      const peak = max > 0 ? days.findLastIndex((x) => x.value === max) : -1;
+      const bars = days.map((x, i) => {
+        const cx = left + slot * (i + 0.5), bw = Math.min(28, slot - 3);
+        const label = (days.length - 1 - i) % every === 0 && cx > left + font ? `<text x="${Math.min(cx, w - font * 1.9)}" y="${h - font * 0.5}" text-anchor="middle">${day(x.date, { month: "short", day: "numeric" })}</text>` : "";
+        const bar = x.value > 0 ? `<rect class="bar${x.est ? " est" : ""}" x="${cx - bw / 2}" y="${y(x.value)}" width="${bw}" height="${y(0) - y(x.value)}" rx="2"/>` : x.value === 0 ? `<circle cx="${cx}" cy="${y(0)}" r="2.5" class="bar"/>` : "";
+        return bar + label + (i === peak ? `<text class="peak" font-size="${font * 1.2}" x="${Math.min(cx, w - font * 1.4)}" y="${y(x.value) - 7}" text-anchor="middle">${snowInches(x.value)}</text>` : "");
+      });
+      plot.querySelector("svg")?.remove();
+      plot.insertAdjacentHTML("afterbegin", `<svg width="${w}" height="${h}" font-size="${font}" role="img" aria-label="New snow each day, last ${DAYS_SHOWN} days">${lines.join("")}${bars.join("")}${max > 0 ? "" : `<text x="${(w + left) / 2}" y="${h / 2}" text-anchor="middle">${days.some((x) => x.value != null) ? "No new snow" : "No readings"} in the last ${DAYS_SHOWN} days</text>`}</svg>`);
+    }
+
+    function hover(e) {
+      const plot = e.target.closest?.(".plot");
+      if (!plot) return document.querySelectorAll(".tip").forEach((t) => (t.style.display = "none"));
+      const box = plot.getBoundingClientRect(), x = e.clientX - box.left;
+      const item = days[Math.floor((x - plotLeft) / ((box.width - plotLeft) / days.length))];
+      const tip = plot.querySelector(".tip");
+      tip.style.display = item ? "block" : "none";
+      if (!item) return;
+      tip.textContent = describe(item);
+      tip.style.left = `${Math.max(0, Math.min(x + 12, box.width - tip.offsetWidth - 4))}px`;
+      tip.style.top = "4px";
+    }
+
+    function dailyCard() {
+      const measured = days.filter((x) => x.value != null).reverse();
+      return `<section class="card daily">
+        <div class="key"><h2>New snow each day</h2>${days.some((x) => x.est) ? `<span><i></i>Staff measured</span><span><i class="est"></i>Includes camera readings</span>` : ""}</div>
+        <div class="plot"><div class="tip"></div></div>
+        <details><summary>Show as a table</summary><table><tr><th>Day</th><th>New snow</th><th>From</th></tr>${measured.map((x) => `<tr><td>${longDay(x.date)}</td><td>${snowInches(x.value)}</td><td>${x.est ? "Camera" : "Staff"}</td></tr>`).join("")}</table></details>
+      </section>`;
+    }
+
+    // Set when the camera has looked since the newest reading and couldn't read the ruler.
+    function cameraNote(d) {
+      if (!d.camera.on || !(d.camera.at > (d.depthAt ?? 0)) || d.camera.status === "clear") return "";
+      if (d.camera.status === "blocked") return `Stake buried as of ${when(d.camera.at)}`;
+      return "";
+    }
+
+    let observer;
+    startPage("snow", (el, d) => {
+      days = lastDays(d.daily);
+      el.innerHTML = d.depthIn == null
+        ? `<section class="card"><h2>No readings yet</h2><p>Snow totals start with the first stake reading.</p></section>${totals(d)}${photo()}${dailyCard()}`
+        : stakeCard(d) + totals(d) + photo() + dailyCard();
+      drawDaily();
+      observer?.disconnect();
+      observer = new ResizeObserver(drawDaily);
+      observer.observe(el.querySelector(".plot"));
+      const note = cameraNote(d);
+      return { statusHtml: note ? `<span class="banner stake-note">${note}</span>` : "" };
+    }, (d) => d?.depthAt, fetchSnow);
+
+    document.addEventListener("pointermove", hover);
+    document.addEventListener("pointerdown", hover);
+  </script>
+</body>
+</html>
