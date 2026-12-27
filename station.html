@@ -98,7 +98,7 @@
     html.details .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; padding: 0; border: 0; background: none; }
     html.details .chart { padding: 0.8rem 1rem; border: 1px solid var(--grid-strong); border-radius: 1rem; background: var(--surface); }
     html.embed.details .plot { height: 220px; }
-    html.details .charts > :not(.chart), html.details .chart[data-chart="temp"] { grid-column: 1 / -1; }
+    html.details .charts > :not(.chart), html.details .chart:is([data-chart="temp"], [data-chart="snow"]) { grid-column: 1 / -1; }
     @media (max-width: 600px) { html.details .charts { grid-template-columns: minmax(0, 1fr); } }
     .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin: 0; }
     .totals > div { min-width: 0; padding: 0.6rem 0.8rem; border-radius: 1rem; background: var(--color-surface-selected); }
@@ -518,6 +518,36 @@
         label: (i) => utc(i, { month: "short", day: "numeric", year: "numeric" }), charts };
     }
 
+    // ===== Total snowfall: always the whole season, one slot per day =====
+
+    // The stake is read a few times a day, so there is nothing finer to draw for shorter ranges. The chart
+    // carries its own view, because its time axis isn't the one the other charts share.
+    function buildSnowChart(snow) {
+      const { date, newIn } = snow?.daily ?? {};
+      if (!date?.length || !has(snow.seasonIn)) return null;
+      const dayMs = 864e5;
+      const utcDay = (d) => Date.parse(`${d}T00:00:00Z`);
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+      const first = utcDay(date[0]) - dayMs; // starts from nothing, the day before the first reading
+      const n = Math.max(2, Math.round((utcDay(today) - first) / dayMs) + 1);
+      const added = Array(n).fill(null);
+      date.forEach((d, k) => { const i = Math.round((utcDay(d) - first) / dayMs); if (i < n) added[i] = newIn[k]; });
+      // Days are rounded one by one, so their sum can be a little off the season's own total.
+      let sum = 0;
+      const totals = added.map((v) => Math.min(sum += v ?? 0, snow.seasonIn));
+      totals[n - 1] = snow.seasonIn;
+      const utc = (i, opts) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(first + i * dayMs);
+      const marks = [];
+      for (let i = 0; i < n; i++) {
+        if (n > 62 ? utc(i, { day: "numeric" }) === "1" : (n - 1 - i) % 7 === 0) marks.push({ i, text: utc(i, n > 62 ? { month: "short" } : { month: "short", day: "numeric" }) });
+      }
+      return { key: "snow", title: "Total snowfall", unit: "in, this season", fmt: snowInches, min: 0, minSpan: 4, labelLast: true, added,
+        since: utc(1, { month: "short", day: "numeric" }), total: snow.seasonIn,
+        series: [{ name: "Total snowfall", values: totals, color: "var(--series-1)" }],
+        view: { name: "season", n, maxGap: 1, marks, rows: Array.from({ length: n }, (_, i) => i).slice(1),
+          label: (i) => utc(i, { month: "short", day: "numeric", year: "numeric" }) } };
+    }
+
     // ===== Drawing =====
 
     const clock = (t, opts) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...opts }).format(t);
@@ -543,7 +573,7 @@
       const W = plot.clientWidth, H = plot.clientHeight;
       if (!W || !H) return;
       const fs = Math.max(11, parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.6);
-      const m = { r: fs * 0.8, t: has(chart.peak) ? fs * 2.6 : fs * 1.3, b: fs * 1.7 };
+      const m = { r: fs * 0.8, t: has(chart.peak) ? fs * 2.6 : chart.labelLast ? fs * 2 : fs * 1.3, b: fs * 1.7 };
       const ph = H - m.t - m.b;
       if (ph < fs) return;
       const ticks = scaleFor(chart, Math.max(1, Math.min(3, Math.floor(ph / (fs * 2)))));
@@ -635,20 +665,30 @@
             paint-order="stroke" stroke="var(--surface)" stroke-width="3">${chart.fmt(peak)}</text>`);
       }
 
+      if (chart.labelLast) {
+        const v = chart.series[0].values.at(-1);
+        parts.push(`<text x="${right}" y="${y(v) - fs * 0.6}" font-size="${fs * 1.2}" font-weight="bold" fill="var(--ink)" text-anchor="end"
+          paint-order="stroke" stroke="var(--surface)" stroke-width="3">${chart.fmt(v)}</text>`);
+      }
+
       parts.push(`<line class="crosshair" y1="${m.t}" y2="${m.t + ph}" stroke="var(--ink-2)" visibility="hidden"/>`);
-      plot.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${chart.title}, last ${view.name}">${parts.join("")}</svg>`;
+      plot.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${chart.title}, ${chart.view ? "this" : "last"} ${view.name}">${parts.join("")}</svg>`;
       plot.dataset.left = m.l;
       plot.dataset.slot = slot;
     }
 
-    // ===== Hover: one time across every chart, one tooltip with every value =====
+    // ===== Hover: one time across every chart that shares it, one tooltip with their values =====
+
+    const viewOf = (chart) => chart.view ?? view;
+    const chartOf = (plot) => shown.find((c) => c.key === plot.closest(".chart").dataset.chart);
 
     function valuesAt(chart, i) {
       if (chart.bins) {
         const b = chart.bins.find((b) => i >= b.from && i < b.to);
         return [{ name: chart.title, text: b ? chart.fmt(b.value) : "–" }];
       }
-      return chart.series.map((s) => ({ name: s.name, color: s.color, text: has(s.values[i]) ? chart.fmt(s.values[i]) : "–" }));
+      const values = chart.series.map((s) => ({ name: s.name, color: s.color, text: has(s.values[i]) ? chart.fmt(s.values[i]) : "–" }));
+      return chart.added ? [...values, { name: "New that day", text: has(chart.added[i]) ? chart.fmt(chart.added[i]) : "No reading" }] : values;
     }
 
     function hideHover(panel) {
@@ -661,15 +701,17 @@
       const plot = e.target.closest?.(".plot");
       const tip = panel.querySelector(".tip");
       if (!plot?.dataset.slot || !view || !tip) return hideHover(panel);
+      const at = viewOf(chartOf(plot));
       const i = Math.floor((e.clientX - plot.getBoundingClientRect().left - plot.dataset.left) / plot.dataset.slot);
-      if (!(i >= 0 && i < view.n)) return hideHover(panel);
+      hideHover(panel);
+      if (!(i >= 0 && i < at.n)) return;
       panel.querySelectorAll(".plot").forEach((p) => {
         const c = p.querySelector(".crosshair");
-        if (!c) return;
+        if (!c || viewOf(chartOf(p)) !== at) return;
         const cx = Number(p.dataset.left) + (i + 0.5) * p.dataset.slot;
         c.setAttribute("x1", cx); c.setAttribute("x2", cx); c.setAttribute("visibility", "visible");
       });
-      tip.innerHTML = `<b>${view.label(i)}</b>` + shown.flatMap((c) => valuesAt(c, i)).map((r) =>
+      tip.innerHTML = `<b>${at.label(i)}</b>` + shown.filter((c) => viewOf(c) === at).flatMap((c) => valuesAt(c, i)).map((r) =>
         `<div>${r.color ? `<span class="sw" style="background:${r.color}"></span>` : ""}${r.name}: <b>${r.text}</b></div>`).join("");
       tip.style.display = "block";
       const box = panel.getBoundingClientRect();
@@ -679,26 +721,32 @@
       tip.style.top = `${Math.max(0, Math.min(top + 16, box.height - tip.offsetHeight))}px`;
     }
 
-    // Accessible table (hidden on signage).
-    function renderTable() {
-      const cells = (i) => shown.flatMap((c) => valuesAt(c, i));
-      return `<details class="table-view"><summary>Table view</summary><table>
+    // Accessible tables, one for each time axis (hidden on signage).
+    const renderTables = () => [...new Set(shown.map(viewOf))].map(renderTable).join("");
+
+    function renderTable(view, n) {
+      const cells = (i) => shown.filter((c) => viewOf(c) === view).flatMap((c) => valuesAt(c, i));
+      return `<details class="table-view"><summary>${n ? "Total snowfall table" : "Table view"}</summary><table>
         <tr><th>Time</th>${cells(0).map((r) => `<th>${r.name}</th>`).join("")}</tr>
         ${view.rows.map((i) => `<tr><th>${view.label(i)}</th>${cells(i).map((r) => `<td>${r.text}</td>`).join("")}</tr>`).join("")}
       </table></details>`;
     }
 
     const renderCharts = () => shown.map((c) => `<div class="chart" data-chart="${c.key}">
-        <div class="chart-head"><h2>${c.title} <span class="unit">${c.unit}${EMBED ? "" : ", 24h"}</span></h2>
+        <div class="chart-head"><h2>${c.title} <span class="unit">${c.unit}${EMBED ? "" : ", 24h"}${c.since ? ` (since ${c.since})` : ""}</span></h2>
           ${c.series?.length > 1 ? c.series.map((s) => `<span class="legend-key"><i style="background:${s.color}"></i>${s.short ?? s.name}</span>`).join("") : ""}
         </div>
         <div class="plot"></div>
       </div>`).join("");
 
+    // The precipitation tile's chart can show rain or the season's snow.
+    const renderSwitch = () => `<div class="ranges" role="group" aria-label="What to chart">${[["rain", "Precipitation"], ["snow", "Total snowfall"]].map(([key, name]) =>
+      `<button type="button" data-precip="${key}" aria-pressed="${shown[0].key === key}">${name}</button>`).join("")}</div>`;
+
     const renderRanges = () => `<div class="ranges" role="group" aria-label="Chart range">${views.map((v) =>
       `<button type="button" data-range="${v.name}" aria-pressed="${v === view}">${v.name}</button>`).join("")}</div>`;
 
-    const renderTotals = () => `<dl class="totals">${view.totals.map((t) =>
+    const renderTotals = () => `<dl class="totals">${[...view.totals, ...(snowChart ? [{ label: "Snowfall this season", value: snowInches(snowChart.total), sub: `Since ${snowChart.since}` }] : [])].map((t) =>
       `<div><dt>${t.label}</dt><dd class="value">${t.value}</dd>${t.sub ? `<dd>${t.sub}</dd>` : ""}</div>`).join("")}</dl>
       ${view.coverage ? `<p class="coverage">${view.coverage}</p>` : ""}`;
 
@@ -707,15 +755,18 @@
     let views = [];      // the ranges there is data for
     let view = null;     // the one on screen
     let range = "24 hours"; // embed: the chosen range; kept across refreshes
+    let snowChart = null; // the season's snowfall, when there are stake readings
+    let precip = null;   // embed: "rain" or "snow" once someone has switched; kept across refreshes
+    let snowFirst = false; // the precipitation tile is showing snow, so its chart starts with snow too
     let shown = [];      // the charts on screen, in order
     let openTile = null; // embed: the tile whose chart is open; kept across refreshes
     let observer = null;
 
     function drawAll() {
-      document.querySelectorAll("#station .plot").forEach((plot, n) => drawChart(plot, shown[n], view));
+      document.querySelectorAll("#station .plot").forEach((plot, n) => drawChart(plot, shown[n], viewOf(shown[n])));
     }
 
-    const hasChart = (tile) => views.some((v) => v.charts.some((c) => c.key === tile));
+    const hasChart = (tile) => views.some((v) => v.charts.some((c) => c.key === tile)) || (tile === "rain" && snowChart !== null);
 
     function showCharts(el) {
       el.querySelectorAll(".charts, .tip").forEach((x) => x.remove());
@@ -723,7 +774,9 @@
       const usable = EMBED && !DETAILS ? views.filter((v) => v.charts.some((c) => c.key === openTile)) : views;
       view = usable.find((v) => v.name === range) ?? usable[0] ?? null;
       // The humidity chart only opens from its tile; signage has room for four.
-      if (DETAILS) shown = view?.charts ?? [];
+      const showSnow = EMBED && !DETAILS && openTile === "rain" && tile && snowChart && (precip ?? (snowFirst ? "snow" : "rain")) === "snow";
+      if (DETAILS) shown = [...(view?.charts ?? []), ...(snowChart ? [snowChart] : [])];
+      else if (showSnow) shown = [snowChart];
       else shown = view && (!EMBED || tile) ? view.charts.filter((c) => (EMBED ? c.key === openTile : c.key !== "humidity")) : [];
       el.classList.toggle("with-charts", shown.length > 0);
       el.querySelectorAll('[role="button"]').forEach((t) => t.setAttribute("aria-expanded", String(shown.length > 0 && t === tile)));
@@ -731,7 +784,9 @@
       observer?.disconnect();
       if (!shown.length) return;
       const block = Object.assign(document.createElement("div"), { className: "charts" });
-      block.innerHTML = EMBED ? renderRanges() + renderCharts() + (DETAILS ? renderTotals() : "") + renderTable() : renderCharts();
+      const canSwitch = EMBED && !DETAILS && openTile === "rain" && snowChart && usable.length > 0;
+      // The season's chart has only the one range.
+      block.innerHTML = EMBED ? (canSwitch ? renderSwitch() : "") + (showSnow ? "" : renderRanges()) + renderCharts() + (DETAILS ? renderTotals() : "") + renderTables() : renderCharts();
       if (DETAILS) el.append(block);
       else {
         const tiles = [...el.querySelectorAll(".reading")];
@@ -746,11 +801,13 @@
     }
 
     function toggleTile(el, e) {
-      const button = e.target.closest?.("[data-range]");
+      const button = e.target.closest?.("[data-range], [data-precip]");
       if (button && e.type === "click") {
-        range = button.dataset.range;
+        const chosen = button.dataset.range ? `[data-range="${button.dataset.range}"]` : `[data-precip="${button.dataset.precip}"]`;
+        if (button.dataset.range) range = button.dataset.range;
+        else precip = button.dataset.precip;
         showCharts(el);
-        el.querySelector(`[data-range="${range}"]`)?.focus({ preventScroll: true });
+        el.querySelector(chosen)?.focus({ preventScroll: true });
         postHeight();
         return;
       }
@@ -785,6 +842,8 @@
         // Signage has no buttons to change the range, so it only needs the first.
         ...(EMBED ? [buildDailyView(s.daily, 30, "30 days"), buildDailyView(s.daily, 365, "12 months")] : []),
       ].filter((v) => v?.charts.length);
+      snowChart = EMBED ? buildSnowChart(s.snow) : null;
+      snowFirst = showsSnow(s);
       const focused = el.contains(document.activeElement) ? document.activeElement.dataset.tile : null;
       if (DETAILS && !views.length) return showMessage(el, "Station history isn't available right now.");
       el.innerHTML = DETAILS ? "" : tiles;
