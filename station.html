@@ -100,8 +100,9 @@
     html.embed.details .plot { height: 220px; }
     html.details .charts > :not(.chart), html.details .chart:is([data-chart="temp"], [data-chart="snow"]) { grid-column: 1 / -1; }
     @media (max-width: 600px) { html.details .charts { grid-template-columns: minmax(0, 1fr); } }
-    .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin: 0; }
-    .totals > div { min-width: 0; padding: 0.6rem 0.8rem; border-radius: 1rem; background: var(--color-surface-selected); }
+    /* Tiles stretch to fill their row, so a short last row leaves no gap. */
+    .totals { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
+    .totals > div { flex: 1 1 7.5rem; box-sizing: border-box; min-width: 0; padding: 0.6rem 0.8rem; border-radius: 1rem; background: var(--color-surface-selected); }
     .totals dt { font-size: 0.8rem; font-weight: bold; color: var(--ink-2); }
     .totals dd { margin: 0; font-size: 0.8rem; color: var(--ink-3); }
     .totals dd.value { font-size: 1.1rem; font-weight: bold; line-height: 1.25; color: var(--color-text-brand); }
